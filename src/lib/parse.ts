@@ -51,7 +51,7 @@ export async function parseFile(file: File): Promise<Dataset> {
     const ds = parseRows(rows, file.name)
     if (ds && (!best || ds.readings.length > best.readings.length)) best = ds
   }
-  if (!best || best.readings.length === 0) throw new Error('Não encontrei leituras neste ficheiro. É o Excel de “Leituras / Diagrama de carga” exportado do Balcão Digital da E-Redes?')
+  if (!best || best.readings.length === 0) throw new Error('NO_DATA')
   return best
 }
 
@@ -92,13 +92,14 @@ export function parseRows(rows: unknown[][], fileName: string): Dataset | null {
   }
   if (!raw.length) return null
   // interval: metadata, else most common step
+  const eredes = intervalMin > 0 || cpe != null
   if (!intervalMin) {
     const steps = new Map<number, number>()
     for (let i = 1; i < Math.min(raw.length, 500); i++) { const s = raw[i].min - raw[i - 1].min; if (s > 0) steps.set(s, (steps.get(s) || 0) + 1) }
     intervalMin = [...steps.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || (iTime >= 0 ? 15 : 1440)
   }
   // E-Redes labels each reading with the END of its interval (00:15 … 24:00/00:00)
-  const endLabelled = iTime >= 0 && raw[0].min === intervalMin
+  const endLabelled = iTime >= 0 && (eredes || raw[0].min === intervalMin)
   const powerCons = isPower(H[iCons])
   const f = powerCons ? intervalMin / 60 : 1
   const readings: Reading[] = raw.map((x) => {

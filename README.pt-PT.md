@@ -1,0 +1,106 @@
+<div align="center">
+
+[English (en-GB)](README.md) · **Português (pt-PT)**
+
+# ⚡ Electric Dashboard
+
+**Percebe quanto a tua casa gasta de facto, a partir das leituras do contador da E-Redes.**
+
+[![CI](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml)
+[![Licença: AGPL v3](https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-blue.svg)](LICENSE)
+
+<img src="docs/dashboard-dark.png" alt="Painel com dados de exemplo, tema escuro" width="860">
+
+</div>
+
+## O que é
+
+O Electric Dashboard é uma pequena aplicação web, que respeita a tua privacidade, para casas em Portugal. Importas o ficheiro Excel que a **E-Redes** disponibiliza no *Balcão Digital* e a app transforma milhares de leituras de 15 em 15 minutos em gráficos claros e conclusões úteis.
+
+Tudo corre no teu navegador. O ficheiro nunca é enviado para lado nenhum.
+
+## Funcionalidades
+
+- **Importar arrastando** o `.xlsx` da E-Redes (também lê ficheiros CSV/Excel parecidos).
+- **Números principais**: energia tirada da rede, energia injetada (painéis solares), pico de potência e consumo de base (o que está sempre ligado).
+- **Evolução** por dia, semana ou mês, com o consumo da rede para cima e a injeção para baixo.
+- **Um dia típico**: potência média por hora, com dias úteis e fim de semana em separado.
+- **Mapa de calor** da potência média por dia da semana e hora.
+- **Simples ou bi-horário**: repartição por vazio, cheias e ponta (ciclo diário), com preços editáveis para ver qual a tarifa mais barata.
+- **Curiosidades**: consumo fantasma e o seu custo anual, hora mais gulosa, semana vs. fim de semana, dia recorde, quanto injetas por volta do meio-dia.
+- **Dias que mais pesaram**.
+- Interface em **português e inglês** (seletor PT / EN no topo).
+- **Tema claro e escuro** (sol / lua no topo).
+- **Guardar no navegador (opcional)**: um aviso pergunta se queres guardar os dados neste navegador. Se aceitares, não precisas de importar os ficheiros outra vez, e cada ficheiro novo **junta-se** às leituras que já tens (mesmo CPE).
+- **Dados de exemplo** para experimentar sem ficheiro.
+
+## Como obter o ficheiro da E-Redes
+
+1. Entra no [Balcão Digital da E-Redes](https://balcaodigital.e-redes.pt/).
+2. Abre as leituras de consumo da tua instalação (*Consumos* / *Leituras*).
+3. Escolhe o período e exporta as leituras de 15 minutos para Excel.
+4. Arrasta o ficheiro para a app.
+
+## Formato do ficheiro
+
+A exportação tem uma folha, *Dados de Energia*, com algumas linhas de metadados (CPE, datas de início e fim, intervalo) e depois esta tabela:
+
+| Coluna | Significado |
+|---|---|
+| `Contador` | Número do contador |
+| `Data` | Data, `AAAA/MM/DD` |
+| `Hora` | Hora `HH:MM`, que marca o **fim** de cada intervalo de 15 minutos (`00:15` … `00:00` do dia seguinte) |
+| `Consumo registado, Ativa (kW)` | Potência média consumida da rede no intervalo |
+| `Injeção registada, Ativa (kW)` | Potência média injetada na rede no intervalo |
+| `Consumo / Injeção medido na IC, Ativa (kW)` | Valores líquidos medidos na instalação (autoconsumo) |
+| `Estado` | `Real` ou `Estimado` |
+
+Os valores usam vírgula decimal e `-` para zero. A energia é `kW × 0,25 h`. O leitor (`src/lib/parse.ts`) também aceita colunas em kWh, data e hora juntas, datas do Excel e CSV.
+
+### Como são feitas as contas
+
+- **Consumo de base**: em cada noite, o consumo horário mais baixo entre as 0h e as 6h (sem sol); depois a mediana de todas as noites.
+- **Períodos** (ciclo diário): vazio 22h–8h; ponta 9h–10h30 e 18h–20h30 na hora de inverno, 10h30–13h e 19h30–21h na hora de verão; cheias o resto.
+- **Custos**: só energia (sem IVA, taxas nem termo de potência). Os preços por omissão são exemplos: põe os da tua fatura.
+
+## Privacidade
+
+- O ficheiro é lido com o [SheetJS](https://sheetjs.com/) dentro do navegador. Não há servidor nem estatísticas de utilização.
+- Nada fica guardado sem aceitares o aviso. Se aceitares, as leituras e preferências ficam só no `localStorage` do navegador, e podes apagá-las a qualquer momento no fundo da página.
+
+## Correr localmente
+
+Precisas de Node.js 20 ou mais recente.
+
+```bash
+git clone https://github.com/zanareno/electric-dashboard.git
+cd electric-dashboard
+npm install
+npm run dev          # servidor de desenvolvimento em http://localhost:5173
+```
+
+| Script | O que faz |
+|---|---|
+| `npm run build` | Build de produção em `dist/` |
+| `npm run build:single` | Um único `index.html` autónomo |
+| `npm run preview` | Serve o build de produção |
+| `npm run typecheck` | Verificação de TypeScript |
+| `npm run lint` | Lint com oxlint |
+
+## Publicar
+
+É um site estático. No **Vercel** basta importar o repositório (o preset Vite é detetado: build `npm run build`, saída `dist`). Netlify, Cloudflare Pages ou GitHub Pages funcionam com as mesmas definições.
+
+## Tecnologia
+
+Vite, React 19, TypeScript, Tailwind CSS v4, componentes ao estilo shadcn/ui (Radix UI), Recharts, SheetJS, ícones Lucide e a fonte Geist.
+
+## Contribuir
+
+Ideias, erros e pull requests são bem-vindos: lê o [CONTRIBUTING.md](CONTRIBUTING.md). Se o teu ficheiro não for lido corretamente, abre uma issue com a descrição das colunas, mas **nunca anexes o ficheiro real**: tem o teu CPE e os teus consumos.
+
+## Licença
+
+[GNU Affero General Public License v3.0](LICENSE).
+
+Este projeto não tem qualquer ligação à E-Redes.

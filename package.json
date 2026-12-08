@@ -1,7 +1,13 @@
 {
   "name": "electric-dashboard",
+  "version": "0.1.0",
+  "description": "Privacy-first dashboard for E-Redes (Portugal) 15-minute electricity readings",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zanareno/electric-dashboard.git"
+  },
   "private": true,
-  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

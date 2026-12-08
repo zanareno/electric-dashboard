@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis, ResponsiveContainer, Area, AreaChart } from 'recharts'
 import { Upload, FileSpreadsheet, Sparkles, Sun, Zap, Moon, Gauge, Plug, RotateCcw, ShieldCheck, TrendingUp, Car, CalendarDays } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -8,19 +8,57 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { parseFile, type Dataset } from '@/lib/parse'
 import { analyse, bucket, series, DEFAULT_PRICES, DAY, type Gran, type Prices, type Source, type Analysis } from '@/lib/analysis'
 import { sampleDataset } from '@/lib/sample'
+import { DICTS, initialLang, storeLang, type Dict, type Lang } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-const nf = (d = 0) => new Intl.NumberFormat('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d })
-const kwh = (v: number, d = v < 10 ? 1 : 0) => `${nf(d).format(v)} kWh`
-const eur = (v: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(v)
-const dShort = (t: number) => new Date(t).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-const dLong = (t: number) => cap(new Date(t).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }))
-const mName = (t: number) => new Date(t).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })
-const DOW = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-const STORE = 'consumos-eredes:v1'
+/* ---------------- i18n + formatting ---------------- */
 
+function makeFmt(locale: string) {
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+  const nf = (d = 0) => new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d })
+  return {
+    nf,
+    kwh: (v: number, d = v < 10 ? 1 : 0) => `${nf(d).format(v)} kWh`,
+    eur: (v: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(v),
+    dShort: (t: number) => new Date(t).toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+    dLong: (t: number) => cap(new Date(t).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })),
+    dRow: (t: number) => cap(new Date(t).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })),
+    mName: (t: number) => cap(new Date(t).toLocaleDateString(locale, { month: 'long', year: 'numeric' })),
+    mShort: (t: number) => new Date(t).toLocaleDateString(locale, { month: 'short' }),
+    time: (t: number) => new Date(t).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+  }
+}
+type Ctx = { t: Dict; f: ReturnType<typeof makeFmt> }
+const I18n = createContext<Ctx>({ t: DICTS.pt, f: makeFmt('pt-PT') })
+const useI18n = () => useContext(I18n)
+
+type Theme = 'light' | 'dark'
+type Consent = 'yes' | 'no' | null
+const CONSENT = 'consumos-eredes:consent'
+function initialConsent(): Consent {
+  try { const s = localStorage.getItem(CONSENT); return s === 'yes' || s === 'no' ? s : null } catch { return null }
+}
+function initialTheme(): Theme {
+  try { const s = localStorage.getItem('consumos-eredes:theme'); if (s === 'light' || s === 'dark') return s } catch { /* */ }
+  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+const STORE = 'consumos-eredes:v1'
+const SAMPLE = 'dados-de-exemplo.xlsx'
 type Range = 'tudo' | '90' | '30' | '7'
+
+/** Joins a new file to the data already loaded for the same CPE; new readings win on overlap. */
+function merge(prev: Dataset | null, next: Dataset): { ds: Dataset; added: number } {
+  if (!prev || prev.fileName === SAMPLE || (prev.cpe && next.cpe && prev.cpe !== next.cpe) || prev.intervalMin !== next.intervalMin) return { ds: next, added: 0 }
+  const m = new Map(prev.readings.map((r) => [r.t, r]))
+  const before = m.size
+  for (const r of next.readings) m.set(r.t, r)
+  const readings = [...m.values()].sort((a, b) => a.t - b.t)
+  return {
+    ds: { ...next, readings, hasInjection: prev.hasInjection || next.hasInjection, hasNet: prev.hasNet && next.hasNet, estimated: prev.estimated + next.estimated },
+    added: m.size - before,
+  }
+}
 
 function save(ds: Dataset, prices: Prices) {
   try {
@@ -39,56 +77,145 @@ function load(): { ds: Dataset; prices: Prices } | null {
 }
 
 export default function App() {
-  const saved = useMemo(load, [])
+  const [consent, setConsent] = useState<Consent>(initialConsent)
+  const saved = useMemo(() => (consent === 'yes' ? load() : null), []) // eslint-disable-line
   const [ds, setDs] = useState<Dataset | null>(saved?.ds ?? null)
   const [prices, setPrices] = useState<Prices>(saved?.prices ?? DEFAULT_PRICES)
-  const [err, setErr] = useState<string | null>(null)
+  const [errKey, setErrKey] = useState<'errNoData' | 'errRead' | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState(false)
+  const [lang, setLang] = useState<Lang>(initialLang)
+  const [theme, setTheme] = useState<Theme>(initialTheme)
   const input = useRef<HTMLInputElement>(null)
 
-  const onFile = useCallback(async (f?: File | null) => {
-    if (!f) return
-    setBusy(true); setErr(null)
-    try { const d = await parseFile(f); setDs(d); save(d, prices); window.scrollTo({ top: 0 }) }
-    catch (e) { setErr(e instanceof Error ? e.message : 'Não consegui ler o ficheiro.') }
+  const ctx = useMemo<Ctx>(() => ({ t: DICTS[lang], f: makeFmt(DICTS[lang].locale) }), [lang])
+  useEffect(() => { document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en'; document.title = DICTS[lang].appName; storeLang(lang, consent === 'yes') }, [lang, consent])
+  useEffect(() => { document.documentElement.dataset.theme = theme; try { if (consent === 'yes') localStorage.setItem('consumos-eredes:theme', theme) } catch { /* */ } }, [theme, consent])
+
+  const onFile = useCallback(async (file?: File | null) => {
+    if (!file) return
+    setBusy(true); setErrKey(null); setInfo(null)
+    try {
+      const parsed = await parseFile(file)
+      const { ds: d, added } = merge(ds, parsed)
+      setDs(d); if (consent === 'yes') save(d, prices)
+      if (d !== parsed) setInfo(DICTS[lang].merged(added))
+      window.scrollTo({ top: 0 })
+    }
+    catch (e) { setErrKey(e instanceof Error && e.message === 'NO_DATA' ? 'errNoData' : 'errRead') }
     finally { setBusy(false) }
-  }, [prices])
+  }, [prices, ds, consent, lang])
 
-  useEffect(() => { if (ds && ds.fileName !== 'dados-de-exemplo.xlsx') save(ds, prices) }, [prices]) // eslint-disable-line
+  useEffect(() => { if (consent === 'yes' && ds && ds.fileName !== SAMPLE) save(ds, prices) }, [prices, consent]) // eslint-disable-line
 
+  const decide = (c: 'yes' | 'no') => {
+    setConsent(c)
+    try {
+      if (c === 'no') { for (const k of [STORE, 'consumos-eredes:lang', 'consumos-eredes:theme']) localStorage.removeItem(k) }
+      localStorage.setItem(CONSENT, c)
+    } catch { /* */ }
+  }
+
+  const err = errKey ? ctx.t[errKey] : null
+  const pick = () => input.current?.click()
   return (
-    <div
-      className="min-h-dvh"
-      onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
-      onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false) }}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); onFile(e.dataTransfer.files[0]) }}
-    >
-      <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = '' }} />
-      {drag && (
-        <div className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-3xl border-2 border-dashed border-cons bg-cons-soft/80 backdrop-blur-sm">
-          <p className="text-2xl font-semibold">Larga aqui o Excel da E-Redes</p>
+    <I18n.Provider value={ctx}>
+      <div
+        className="min-h-dvh"
+        onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false) }}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); onFile(e.dataTransfer.files[0]) }}
+      >
+        <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = '' }} />
+        {drag && (
+          <div className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-3xl border-2 border-dashed border-cons bg-cons-soft/80 backdrop-blur-sm">
+            <p className="text-2xl font-semibold">{ctx.t.dropHere}</p>
+          </div>
+        )}
+        <div className="mx-auto max-w-[1240px] px-[max(4vw,14px)] pt-5">
+          <TopBar ds={ds} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onPick={pick} busy={busy}
+            onReset={() => { setDs(null); try { localStorage.removeItem(STORE) } catch { /* */ } }} />
         </div>
-      )}
-      {ds ? (
-        <Dashboard ds={ds} prices={prices} setPrices={setPrices} onPick={() => input.current?.click()} onReset={() => { setDs(null); try { localStorage.removeItem(STORE) } catch { /* */ } }} busy={busy} err={err} />
-      ) : (
-        <Empty onPick={() => input.current?.click()} onSample={() => setDs(sampleDataset())} busy={busy} err={err} />
-      )}
+        {ds
+          ? <Dashboard ds={ds} prices={prices} setPrices={setPrices} err={err} info={info} />
+          : <Empty onPick={pick} onSample={() => setDs(sampleDataset())} busy={busy} err={err} />}
+        <StorageNote consent={consent} decide={decide} />
+        {consent === null && <ConsentBanner decide={decide} />}
+      </div>
+    </I18n.Provider>
+  )
+}
+
+/* ---------------- Consent ---------------- */
+
+function ConsentBanner({ decide }: { decide: (c: 'yes' | 'no') => void }) {
+  const { t } = useI18n()
+  return (
+    <div role="dialog" aria-labelledby="ck-title" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-[680px] rounded-2xl border border-line bg-card p-5 shadow-[0_20px_60px_-20px_rgba(0,0,0,.35)] sm:bottom-5">
+      <div className="flex gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-cons-soft text-cons"><ShieldCheck className="size-4" /></span>
+        <div>
+          <p id="ck-title" className="font-semibold">{t.ckTitle}</p>
+          <p className="mt-1 text-sm text-muted">{t.ckText}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="accent" onClick={() => decide('yes')}>{t.ckAccept}</Button>
+            <Button variant="outline" onClick={() => decide('no')}>{t.ckDecline}</Button>
+          </div>
+        </div>
+      </div>
     </div>
+  )
+}
+
+function StorageNote({ consent, decide }: { consent: Consent; decide: (c: 'yes' | 'no') => void }) {
+  const { t } = useI18n()
+  if (consent === null) return <div className="h-48 sm:h-40" />
+  return (
+    <footer className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-3 gap-y-2 px-[max(4vw,14px)] pb-10 text-sm text-muted">
+      <span className="font-medium text-ink">{t.ckManage}:</span>
+      <span>{consent === 'yes' ? t.ckOn : t.ckOff}</span>
+      <Button variant="ghost" size="sm" className="underline underline-offset-4" onClick={() => decide(consent === 'yes' ? 'no' : 'yes')}>{consent === 'yes' ? t.ckForget : t.ckEnable}</Button>
+    </footer>
+  )
+}
+
+/* ---------------- Top bar ---------------- */
+
+function TopBar({ ds, lang, setLang, theme, setTheme, onPick, onReset, busy }: { ds: Dataset | null; lang: Lang; setLang: (l: Lang) => void; theme: Theme; setTheme: (t: Theme) => void; onPick: () => void; onReset: () => void; busy: boolean }) {
+  const { t } = useI18n()
+  const sample = ds?.fileName === SAMPLE
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5 text-sm text-muted">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink text-card"><Gauge className="size-4" /></span>
+        <span className="font-medium text-ink">{t.appName}</span>
+        {ds && <><span className="hidden sm:inline">·</span><span className="hidden truncate sm:inline">{sample ? t.sampleData : <>CPE {ds.cpe ?? '—'}</>}</span></>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {ds && <>
+          <Button variant="outline" size="sm" onClick={onPick} disabled={busy}><FileSpreadsheet />{busy ? t.readingShort : t.importOther}</Button>
+          <Button variant="ghost" size="sm" onClick={onReset} aria-label={t.close} title={t.close}><RotateCcw /></Button>
+        </>}
+        <Segmented label="Idioma / Language" value={lang} onChange={setLang} options={[{ value: 'pt', label: 'PT' }, { value: 'en', label: 'EN' }]} />
+        <Segmented label={theme === 'dark' ? 'Dark' : 'Light'} value={theme} onChange={setTheme}
+          options={[{ value: 'light', label: <Sun className="size-4" aria-label="Light" /> }, { value: 'dark', label: <Moon className="size-4" aria-label="Dark" /> }]} />
+      </div>
+    </header>
   )
 }
 
 /* ---------------- Empty state ---------------- */
 
 function Dial() {
+  const { t } = useI18n()
   const ticks = Array.from({ length: 41 }, (_, k) => {
     const a = Math.PI * (1 - k / 40); const long = k % 5 === 0
     const r1 = 128, r2 = long ? 108 : 118
     return <line key={k} x1={160 + r1 * Math.cos(a)} y1={170 - r1 * Math.sin(a)} x2={160 + r2 * Math.cos(a)} y2={170 - r2 * Math.sin(a)} stroke="currentColor" strokeWidth={long ? 2.5 : 1.2} strokeLinecap="round" opacity={long ? 0.9 : 0.45} />
   })
   return (
-    <svg viewBox="0 0 320 220" className="h-auto w-full max-w-[460px]" role="img" aria-label="Mostrador de um contador de eletricidade">
+    <svg viewBox="0 0 320 220" className="h-auto w-full max-w-[460px]" role="img" aria-label={t.dialLabel}>
       <defs>
         <radialGradient id="face" cx="50%" cy="35%" r="70%"><stop offset="0" stopColor="var(--card)" /><stop offset="1" stopColor="var(--soft)" /></radialGradient>
         <linearGradient id="arc" x1="0" x2="1"><stop offset="0" stopColor="var(--inj)" /><stop offset=".55" stopColor="var(--ink)" stopOpacity=".2" /><stop offset="1" stopColor="var(--cons)" /></linearGradient>
@@ -99,9 +226,7 @@ function Dial() {
       <g className="text-ink">{ticks}</g>
       <text x="38" y="190" fontSize="11" fill="var(--muted)">0</text>
       <text x="270" y="190" fontSize="11" fill="var(--muted)">kW</text>
-      <g className="needle">
-        <path d="M160 170 L156 166 L160 62 L164 166Z" fill="var(--cons)" />
-      </g>
+      <g className="needle"><path d="M160 170 L156 166 L160 62 L164 166Z" fill="var(--cons)" /></g>
       <circle cx="160" cy="170" r="11" fill="var(--ink)" />
       <circle cx="160" cy="170" r="4" fill="var(--cons)" />
     </svg>
@@ -109,22 +234,23 @@ function Dial() {
 }
 
 function Empty({ onPick, onSample, busy, err }: { onPick: () => void; onSample: () => void; busy: boolean; err: string | null }) {
+  const { t } = useI18n()
   return (
-    <main className="mx-auto grid max-w-[1180px] gap-10 px-[max(5vw,16px)] py-[clamp(28px,6vw,80px)] lg:grid-cols-[1.05fr_1fr] lg:items-center">
+    <main className="mx-auto grid max-w-[1180px] gap-10 px-[max(5vw,16px)] py-[clamp(28px,5vw,64px)] lg:grid-cols-[1.05fr_1fr] lg:items-center">
       <div className="order-2 lg:order-1">
-        <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-card px-3 py-1 text-sm text-muted ring-1 ring-line"><Zap className="size-4 text-cons" />Leituras de 15 em 15 minutos</p>
-        <h1 className="text-[clamp(34px,5vw,52px)] font-semibold leading-[1.05] tracking-tight [text-wrap:balance]">Quanta luz gastas, afinal?</h1>
-        <p className="mt-4 max-w-[52ch] text-[17px] text-muted">Importa o Excel que descarregas do Balcão Digital da E-Redes e vê, num minuto, quando consomes, quanto injetas na rede e qual a tarifa que te sai mais barata.</p>
+        <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-card px-3 py-1 text-sm text-muted ring-1 ring-line"><Zap className="size-4 text-cons" />{t.badge}</p>
+        <h1 className="text-[clamp(34px,5vw,52px)] font-semibold leading-[1.05] tracking-tight [text-wrap:balance]">{t.heroTitle}</h1>
+        <p className="mt-4 max-w-[52ch] text-[17px] text-muted">{t.heroText}</p>
         <button onClick={onPick} disabled={busy}
           className="group mt-8 flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-line bg-card px-6 py-9 text-center transition hover:border-cons hover:bg-cons-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cons">
           <span className="grid size-12 place-items-center rounded-xl bg-ink text-card transition group-hover:bg-cons"><Upload className="size-5" /></span>
-          <span className="text-lg font-semibold">{busy ? 'A ler o ficheiro…' : 'Escolhe ou arrasta o ficheiro .xlsx'}</span>
-          <span className="text-sm text-muted">Balcão Digital › Consumos › Exportar leituras (Excel)</span>
+          <span className="text-lg font-semibold">{busy ? t.reading : t.pickFile}</span>
+          <span className="text-sm text-muted">{t.whereFrom}</span>
         </button>
         {err && <p role="alert" className="mt-3 rounded-xl bg-cons-soft px-4 py-3 text-sm">{err}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={onSample}><Sparkles />Experimentar com dados de exemplo</Button>
-          <span className="inline-flex items-center gap-1.5 text-sm text-muted"><ShieldCheck className="size-4" />O ficheiro é lido só no teu navegador.</span>
+          <Button variant="outline" onClick={onSample}><Sparkles />{t.trySample}</Button>
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted"><ShieldCheck className="size-4" />{t.localOnly}</span>
         </div>
       </div>
       <div className="order-1 grid place-items-center lg:order-2"><Dial /></div>
@@ -134,7 +260,8 @@ function Empty({ onPick, onSample, busy, err }: { onPick: () => void; onSample: 
 
 /* ---------------- Dashboard ---------------- */
 
-function Dashboard({ ds, prices, setPrices, onPick, onReset, busy, err }: { ds: Dataset; prices: Prices; setPrices: (p: Prices) => void; onPick: () => void; onReset: () => void; busy: boolean; err: string | null }) {
+function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: Prices; setPrices: (p: Prices) => void; err: string | null; info: string | null }) {
+  const { t, f } = useI18n()
   const [range, setRange] = useState<Range>('tudo')
   const [src, setSrc] = useState<Source>('reg')
   const all = useMemo(() => series(ds.readings, src), [ds, src])
@@ -144,42 +271,27 @@ function Dashboard({ ds, prices, setPrices, onPick, onReset, busy, err }: { ds: 
     return all.filter((p) => p.t > from)
   }, [all, range])
   const a = useMemo(() => analyse(pts, ds.intervalMin, prices), [pts, ds.intervalMin, prices])
-  const sample = ds.fileName === 'dados-de-exemplo.xlsx'
+  const v = f.nf(1).format(a.perDay)
 
   return (
-    <main className="mx-auto max-w-[1240px] px-[max(4vw,14px)] pb-16 pt-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 text-sm text-muted">
-          <span className="grid size-8 place-items-center rounded-lg bg-ink text-card"><Gauge className="size-4" /></span>
-          <span className="font-medium text-ink">Os meus consumos</span>
-          <span className="hidden sm:inline">·</span>
-          <span className="hidden truncate sm:inline">{sample ? 'Dados de exemplo' : <>CPE {ds.cpe ?? '—'}</>}</span>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={onPick} disabled={busy}><FileSpreadsheet />{busy ? 'A ler…' : 'Importar outro'}</Button>
-          <Button variant="ghost" size="sm" onClick={onReset} aria-label="Fechar dados"><RotateCcw /></Button>
-        </div>
-      </header>
+    <main className="mx-auto max-w-[1240px] px-[max(4vw,14px)] pb-4">
       {err && <p role="alert" className="mt-3 rounded-xl bg-cons-soft px-4 py-3 text-sm">{err}</p>}
-
+      {info && <p role="status" className="mt-3 rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-line">{info}</p>}
       <section className="mt-8">
-        <p className="text-sm text-muted num">{dLong(a.from)} a {dLong(a.to).toLowerCase()} · {a.nDays} dias</p>
+        <p className="text-sm text-muted num">{f.dLong(a.from)} {t.rangeSep} {t.locale === 'pt-PT' ? f.dLong(a.to).toLowerCase() : f.dLong(a.to)} · {a.nDays} {t.days}</p>
         <h1 className="mt-1 max-w-[24ch] text-[clamp(30px,4.4vw,48px)] font-semibold leading-[1.05] tracking-tight [text-wrap:balance]">
-          {ds.hasInjection ? 'Tiras' : 'Gastas'} <span className="num">{nf(1).format(a.perDay)}</span> kWh por dia{ds.hasInjection ? ' da rede' : ''}{ds.hasInjection && a.inj > a.cons ? ' e o sol devolve mais do que isso' : ''}.
+          {ds.hasInjection ? t.titleGrid(v) : t.titlePlain(v)}{ds.hasInjection && a.inj > a.cons ? t.titleSun : ''}.
         </h1>
-        {sample && <p className="mt-2 text-sm text-muted">Dados de exemplo gerados para mostrar a app. Importa o teu ficheiro para veres os teus.</p>}
+        {ds.fileName === SAMPLE && <p className="mt-2 text-sm text-muted">{t.sampleNote}</p>}
       </section>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Segmented label="Período" value={range} onChange={setRange} options={[{ value: 'tudo', label: 'Tudo' }, { value: '90', label: '90 dias' }, { value: '30', label: '30 dias' }, { value: '7', label: '7 dias' }]} />
-        {ds.hasNet && (
-          <Segmented label="Fonte" value={src} onChange={setSrc} options={[{ value: 'reg', label: 'Registado' }, { value: 'ic', label: 'Medido na instalação' }]} />
-        )}
+        <Segmented label={t.period} value={range} onChange={setRange} options={[{ value: 'tudo', label: t.all }, { value: '90', label: t.d90 }, { value: '30', label: t.d30 }, { value: '7', label: t.d7 }]} />
+        {ds.hasNet && <Segmented label={t.source} value={src} onChange={setSrc} options={[{ value: 'reg', label: t.registered }, { value: 'ic', label: t.measured }]} />}
       </div>
 
       <Kpis a={a} ds={ds} />
       <Evolution pts={pts} hasInj={ds.hasInjection} />
-
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <Profile a={a} hasInj={ds.hasInjection} />
         <Heatmap a={a} />
@@ -189,7 +301,7 @@ function Dashboard({ ds, prices, setPrices, onPick, onReset, busy, err }: { ds: 
         <Insights a={a} hasInj={ds.hasInjection} />
       </div>
       <TopDays a={a} />
-      <p className="mt-10 flex items-center gap-2 text-sm text-muted"><ShieldCheck className="size-4 shrink-0" />Tudo é calculado no teu navegador; o ficheiro não sai do teu computador. {ds.estimated > 0 && `${ds.estimated} leituras estão marcadas como estimadas.`}</p>
+      <p className="mt-10 mb-3 flex items-center gap-2 text-sm text-muted"><ShieldCheck className="size-4 shrink-0" />{t.footer} {ds.estimated > 0 && t.estimated(ds.estimated)}</p>
     </main>
   )
 }
@@ -207,14 +319,15 @@ function Kpi({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: 
 }
 
 function Kpis({ a, ds }: { a: Analysis; ds: Dataset }) {
+  const { t, f } = useI18n()
   return (
     <div className="mt-6 grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-4">
-      <Kpi tone="cons" icon={<Plug />} label="Consumo da rede" value={kwh(a.cons, 0)} sub={`${nf(1).format(a.perDay)} kWh por dia, em média`} />
+      <Kpi tone="cons" icon={<Plug />} label={t.kGrid} value={f.kwh(a.cons, 0)} sub={`${f.nf(1).format(a.perDay)} ${t.perDayAvg}`} />
       {ds.hasInjection
-        ? <Kpi tone="inj" icon={<Sun />} label="Injetado na rede" value={kwh(a.inj, 0)} sub={`${nf(1).format(a.injPerDay)} kWh por dia, em média`} />
-        : <Kpi icon={<CalendarDays />} label="Semana vs. fim de semana" value={`${nf(1).format(a.avgWeekday)} / ${nf(1).format(a.avgWeekend)}`} sub="kWh por dia útil / por dia de fim de semana" />}
-      <Kpi icon={<TrendingUp />} label="Pico de potência" value={`${nf(2).format(a.peakKW)} kW`} sub={`${dShort(a.peakT)}, às ${new Date(a.peakT).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} (média de ${ds.intervalMin} min)`} />
-      <Kpi icon={<Moon />} label="Consumo de base" value={`${nf(0).format(a.baseKW * 1000)} W`} sub="o que fica sempre ligado, mesmo de madrugada" />
+        ? <Kpi tone="inj" icon={<Sun />} label={t.kInj} value={f.kwh(a.inj, 0)} sub={`${f.nf(1).format(a.injPerDay)} ${t.perDayAvg}`} />
+        : <Kpi icon={<CalendarDays />} label={t.kWeek} value={`${f.nf(1).format(a.avgWeekday)} / ${f.nf(1).format(a.avgWeekend)}`} sub={t.kWeekSub} />}
+      <Kpi icon={<TrendingUp />} label={t.kPeak} value={`${f.nf(2).format(a.peakKW)} kW`} sub={t.kPeakSub(f.dShort(a.peakT), f.time(a.peakT), ds.intervalMin)} />
+      <Kpi icon={<Moon />} label={t.kBase} value={`${f.nf(0).format(a.baseKW * 1000)} W`} sub={t.kBaseSub} />
     </div>
   )
 }
@@ -222,6 +335,7 @@ function Kpis({ a, ds }: { a: Analysis; ds: Dataset }) {
 /* ---------- charts ---------- */
 
 function Tip({ active, payload, label, fmt }: { active?: boolean; payload?: { name: string; value: number; color: string; dataKey: string }[]; label?: number | string; fmt: (l: number | string) => string }) {
+  const { f } = useI18n()
   if (!active || !payload?.length || label == null) return null
   return (
     <div className="min-w-44 rounded-xl border border-line bg-card px-3 py-2.5 text-sm shadow-lg">
@@ -229,7 +343,7 @@ function Tip({ active, payload, label, fmt }: { active?: boolean; payload?: { na
       {payload.map((p) => (
         <div key={p.dataKey} className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-2 text-muted"><i className="size-2.5 rounded-sm" style={{ background: p.color }} />{p.name}</span>
-          <span className="num font-medium">{nf(2).format(Math.abs(p.value))}</span>
+          <span className="num font-medium">{f.nf(2).format(Math.abs(p.value))}</span>
         </div>
       ))}
     </div>
@@ -243,31 +357,32 @@ function Legend({ items }: { items: { c: string; l: string }[] }) {
 const axis = { stroke: 'var(--muted)', fontSize: 12, tickLine: false, axisLine: false } as const
 
 function Evolution({ pts, hasInj }: { pts: ReturnType<typeof series>; hasInj: boolean }) {
+  const { t, f } = useI18n()
   const [g, setG] = useState<Gran>('dia')
   const data = useMemo(() => bucket(pts, g), [pts, g])
-  const fmtX = (t: number) => (g === 'mes' ? new Date(t).toLocaleDateString('pt-PT', { month: 'short' }) : dShort(t))
-  const fmtL = (t: number | string) => (g === 'mes' ? mName(+t) : g === 'semana' ? `Semana de ${dShort(+t)}` : dLong(+t))
+  const fmtX = (x: number) => (g === 'mes' ? f.mShort(x) : f.dShort(x))
+  const fmtL = (x: number | string) => (g === 'mes' ? f.mName(+x) : g === 'semana' ? t.weekOf(f.dShort(+x)) : f.dLong(+x))
   return (
     <Card className="mt-5">
       <CardHeader>
         <div>
-          <CardTitle>Evolução {g === 'dia' ? 'diária' : g === 'semana' ? 'semanal' : 'mensal'}</CardTitle>
-          <CardDescription>{hasInj ? 'Para cima, o que vem da rede; para baixo, o que injetas. Em kWh.' : 'Energia consumida da rede, em kWh.'}</CardDescription>
+          <CardTitle>{t.evo[g]}</CardTitle>
+          <CardDescription>{hasInj ? t.evoDescInj : t.evoDesc}</CardDescription>
         </div>
-        <Segmented label="Agrupar por" value={g} onChange={setG} options={[{ value: 'dia', label: 'Dia' }, { value: 'semana', label: 'Semana' }, { value: 'mes', label: 'Mês' }]} />
+        <Segmented label={t.groupBy} value={g} onChange={setG} options={[{ value: 'dia', label: t.day }, { value: 'semana', label: t.week }, { value: 'mes', label: t.month }]} />
       </CardHeader>
       <CardContent>
-        {hasInj && <Legend items={[{ c: 'var(--cons)', l: 'Consumo da rede' }, { c: 'var(--inj)', l: 'Injeção na rede' }]} />}
+        {hasInj && <Legend items={[{ c: 'var(--cons)', l: t.lGrid }, { c: 'var(--inj)', l: t.lInj }]} />}
         <div className="mt-3 h-[300px] sm:h-[340px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} stackOffset="sign" barCategoryGap={data.length > 60 ? 1 : '18%'} margin={{ left: -12, right: 4, top: 6 }}>
               <CartesianGrid vertical={false} stroke="var(--line)" />
               <XAxis dataKey="t" tickFormatter={fmtX} {...axis} minTickGap={24} />
-              <YAxis {...axis} tickFormatter={(v) => nf(0).format(Math.abs(v))} width={48} />
+              <YAxis {...axis} tickFormatter={(x) => f.nf(0).format(Math.abs(x))} width={48} />
               <ReferenceLine y={0} stroke="var(--muted)" />
               <Tooltip cursor={{ fill: 'var(--soft)' }} content={<Tip fmt={fmtL} />} />
-              <Bar dataKey="cons" name="Consumo (kWh)" stackId="a" fill="var(--cons)" radius={[4, 4, 0, 0]} />
-              {hasInj && <Bar dataKey="inj" name="Injeção (kWh)" stackId="a" fill="var(--inj)" radius={[4, 4, 0, 0]} />}
+              <Bar dataKey="cons" name={t.sConsKwh} stackId="a" fill="var(--cons)" radius={[4, 4, 0, 0]} />
+              {hasInj && <Bar dataKey="inj" name={t.sInjKwh} stackId="a" fill="var(--inj)" radius={[4, 4, 0, 0]} />}
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -277,21 +392,22 @@ function Evolution({ pts, hasInj }: { pts: ReturnType<typeof series>; hasInj: bo
 }
 
 function Profile({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
+  const { t, f } = useI18n()
   const [k, setK] = useState<'all' | 'uteis' | 'fds'>('all')
   const data = a.profile.map((p) => ({ hr: p.hr, c: p[`${k}C` as const], i: p[`${k}I` as const] }))
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>Um dia típico</CardTitle>
-          <CardDescription>Potência média a cada hora, em kW.</CardDescription>
+          <CardTitle>{t.typical}</CardTitle>
+          <CardDescription>{t.typicalDesc}</CardDescription>
         </div>
-        <Tabs value={k} onValueChange={(v) => setK(v as typeof k)}>
-          <TabsList><TabsTrigger value="all">Todos</TabsTrigger><TabsTrigger value="uteis">Dias úteis</TabsTrigger><TabsTrigger value="fds">Fim de semana</TabsTrigger></TabsList>
+        <Tabs value={k} onValueChange={(x) => setK(x as typeof k)}>
+          <TabsList><TabsTrigger value="all">{t.tAll}</TabsTrigger><TabsTrigger value="uteis">{t.tWeekdays}</TabsTrigger><TabsTrigger value="fds">{t.tWeekend}</TabsTrigger></TabsList>
         </Tabs>
       </CardHeader>
       <CardContent>
-        {hasInj && <Legend items={[{ c: 'var(--cons)', l: 'Consumo da rede' }, { c: 'var(--inj)', l: 'Injeção na rede' }]} />}
+        {hasInj && <Legend items={[{ c: 'var(--cons)', l: t.lGrid }, { c: 'var(--inj)', l: t.lInj }]} />}
         <div className="mt-3 h-[260px]">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ left: -12, right: 4, top: 6 }}>
@@ -301,10 +417,10 @@ function Profile({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
               </defs>
               <CartesianGrid vertical={false} stroke="var(--line)" />
               <XAxis dataKey="hr" {...axis} tickFormatter={(h) => `${h}h`} interval={2} />
-              <YAxis {...axis} width={48} tickFormatter={(v) => nf(1).format(v)} />
-              <Tooltip content={<Tip fmt={(h) => `${h}h00 – ${h}h59`} />} cursor={{ stroke: 'var(--muted)', strokeDasharray: '3 3' }} />
-              {hasInj && <Area type="monotone" dataKey="i" name="Injeção (kW)" stroke="var(--inj)" strokeWidth={2} fill="url(#gi)" activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--card)' }} />}
-              <Area type="monotone" dataKey="c" name="Consumo (kW)" stroke="var(--cons)" strokeWidth={2} fill="url(#gc)" activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--card)' }} />
+              <YAxis {...axis} width={48} tickFormatter={(x) => f.nf(1).format(x)} />
+              <Tooltip content={<Tip fmt={(h) => t.hourRange(+h)} />} cursor={{ stroke: 'var(--muted)', strokeDasharray: '3 3' }} />
+              {hasInj && <Area type="monotone" dataKey="i" name={t.sInjKw} stroke="var(--inj)" strokeWidth={2} fill="url(#gi)" activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--card)' }} />}
+              <Area type="monotone" dataKey="c" name={t.sConsKw} stroke="var(--cons)" strokeWidth={2} fill="url(#gc)" activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--card)' }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -314,37 +430,37 @@ function Profile({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
 }
 
 function Heatmap({ a }: { a: Analysis }) {
+  const { t, f } = useI18n()
   const max = Math.max(...a.heatmap.flat(), 0.001)
   const [hov, setHov] = useState<{ d: number; h: number } | null>(null)
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>Quando a casa acorda</CardTitle>
-          <CardDescription>Potência média por dia da semana e hora. Mais escuro, mais consumo.</CardDescription>
+          <CardTitle>{t.heat}</CardTitle>
+          <CardDescription>{t.heatDesc}</CardDescription>
         </div>
       </CardHeader>
       <CardContent>
         <p className="mb-2 h-5 text-sm num" aria-live="polite">
-          {hov ? <><b className="font-medium">{DOW[hov.d]}, {hov.h}h</b> <span className="text-muted">· {nf(2).format(a.heatmap[hov.d][hov.h])} kW em média</span></> : <span className="text-muted">Passa o rato por cima de uma célula.</span>}
+          {hov ? <><b className="font-medium">{t.dow[hov.d]}, {hov.h}h</b> <span className="text-muted">· {f.nf(2).format(a.heatmap[hov.d][hov.h])} {t.heatAvg}</span></> : <span className="text-muted">{t.heatHint}</span>}
         </p>
         <div className="grid grid-cols-[30px_repeat(24,minmax(0,1fr))] gap-[2px]" onMouseLeave={() => setHov(null)}>
           {a.heatmap.map((row, d) => (
             <div key={d} className="contents">
-              <span className="self-center text-xs text-muted">{DOW[d]}</span>
-              {row.map((v, h) => {
-                const x = v / max
-                return <span key={h} onMouseEnter={() => setHov({ d, h })} onClick={() => setHov({ d, h })}
+              <span className="self-center text-xs text-muted">{t.dow[d]}</span>
+              {row.map((val, h) => (
+                <span key={h} onMouseEnter={() => setHov({ d, h })} onClick={() => setHov({ d, h })}
                   className={cn('aspect-square rounded-[3px] transition-transform hover:scale-125 hover:ring-2 hover:ring-ink', hov?.d === d && hov?.h === h && 'ring-2 ring-ink')}
-                  style={{ background: `color-mix(in oklab, var(--cons) ${Math.round(8 + x * 92)}%, var(--soft))` }} />
-              })}
+                  style={{ background: `color-mix(in oklab, var(--cons) ${Math.round(8 + (val / max) * 92)}%, var(--soft))` }} />
+              ))}
             </div>
           ))}
           <span />
           {Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center text-[10px] text-muted">{h % 6 === 0 ? `${h}h` : ''}</span>)}
         </div>
         <div className="mt-4 flex items-center gap-2 text-xs text-muted">
-          <span>0</span><span className="h-2 flex-1 rounded-full" style={{ background: 'linear-gradient(90deg, color-mix(in oklab, var(--cons) 8%, var(--soft)), var(--cons))' }} /><span className="num">{nf(1).format(max)} kW</span>
+          <span>0</span><span className="h-2 flex-1 rounded-full" style={{ background: 'linear-gradient(90deg, color-mix(in oklab, var(--cons) 8%, var(--soft)), var(--cons))' }} /><span className="num">{f.nf(1).format(max)} kW</span>
         </div>
       </CardContent>
     </Card>
@@ -353,8 +469,7 @@ function Heatmap({ a }: { a: Analysis }) {
 
 /* ---------- tariffs ---------- */
 
-function PriceInput({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  const id = `p-${label.replace(/\W/g, '')}`
+function PriceInput({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (v: number) => void }) {
   return (
     <label htmlFor={id} className="flex flex-col gap-1 text-sm text-muted">
       {label}
@@ -367,59 +482,58 @@ function PriceInput({ label, value, onChange }: { label: string; value: number; 
 }
 
 function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices; setPrices: (p: Prices) => void; hasInj: boolean }) {
+  const { t, f } = useI18n()
   const tot = a.cons || 1
   const segs = [
-    { k: 'vazio', l: 'Vazio', d: '22h–8h', v: a.per.vazio, c: 'var(--ink)' },
-    { k: 'cheias', l: 'Cheias', d: 'resto do dia', v: a.per.cheias, c: 'color-mix(in oklab, var(--cons) 55%, var(--soft))' },
-    { k: 'ponta', l: 'Ponta', d: 'manhã e fim de tarde', v: a.per.ponta, c: 'var(--cons)' },
+    { k: 'vazio', l: t.vazio, d: t.vazioD, v: a.per.vazio, c: 'var(--ink)' },
+    { k: 'cheias', l: t.cheias, d: t.cheiasD, v: a.per.cheias, c: 'color-mix(in oklab, var(--cons) 55%, var(--soft))' },
+    { k: 'ponta', l: t.ponta, d: t.pontaD, v: a.per.ponta, c: 'var(--cons)' },
   ]
   const best = a.costBi < a.costSimples ? 'bi' : 'simples'
   const diff = Math.abs(a.costSimples - a.costBi)
-  const perYear = diff / a.nDays * 365
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>Simples ou bi-horário?</CardTitle>
-          <CardDescription>Como o teu consumo se reparte pelos períodos do ciclo diário.</CardDescription>
+          <CardTitle>{t.tarTitle}</CardTitle>
+          <CardDescription>{t.tarDesc}</CardDescription>
         </div>
       </CardHeader>
       <CardContent>
         <div className="flex h-9 gap-[2px] overflow-hidden rounded-lg">
-          {segs.map((s) => <div key={s.k} style={{ width: `${(s.v / tot) * 100}%`, background: s.c }} title={`${s.l}: ${kwh(s.v)}`} />)}
+          {segs.map((s) => <div key={s.k} style={{ width: `${(s.v / tot) * 100}%`, background: s.c }} title={`${s.l}: ${f.kwh(s.v)}`} />)}
         </div>
         <div className="mt-3 grid grid-cols-3 gap-3 text-sm">
           {segs.map((s) => (
             <div key={s.k}>
-              <p className="flex items-center gap-1.5 font-medium"><i className="size-2.5 rounded-sm" style={{ background: s.c }} />{s.l}</p>
-              <p className="num">{nf(0).format((s.v / tot) * 100)}% <span className="text-muted">· {kwh(s.v, 0)}</span></p>
+              <p className="flex items-center gap-1.5 font-medium"><i className="size-2.5 shrink-0 rounded-sm" style={{ background: s.c }} />{s.l}</p>
+              <p className="num">{f.nf(0).format((s.v / tot) * 100)}% <span className="text-muted">· {f.kwh(s.v, 0)}</span></p>
               <p className="text-xs text-muted">{s.d}</p>
             </div>
           ))}
         </div>
-
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          {[{ k: 'simples', l: 'Tarifa simples', v: a.costSimples }, { k: 'bi', l: 'Bi-horário', v: a.costBi }].map((o) => (
+          {[{ k: 'simples', l: t.simple, v: a.costSimples }, { k: 'bi', l: t.dual, v: a.costBi }].map((o) => (
             <div key={o.k} className={cn('rounded-xl border p-4', best === o.k ? 'border-ink bg-soft' : 'border-line')}>
-              <p className="flex items-center justify-between text-sm text-muted">{o.l}{best === o.k && <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">Mais barato</span>}</p>
-              <p className="mt-1 text-2xl font-semibold num">{eur(o.v)}</p>
-              <p className="text-xs text-muted">só energia, neste período</p>
+              <p className="flex items-center justify-between gap-2 text-sm text-muted">{o.l}{best === o.k && <span className="whitespace-nowrap rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">{t.cheapest}</span>}</p>
+              <p className="mt-1 text-2xl font-semibold num">{f.eur(o.v)}</p>
+              <p className="text-xs text-muted">{t.energyOnly}</p>
             </div>
           ))}
         </div>
         <p className="mt-3 text-[15px]">
-          Com estes preços, o <b className="font-semibold">{best === 'bi' ? 'bi-horário' : 'simples'}</b> poupa-te <b className="font-semibold num">{eur(diff)}</b> em {a.nDays} dias, cerca de <span className="num">{eur(perYear)}</span> por ano.
-          {hasInj && <> A energia injetada valeria <span className="num">{eur(a.revenue)}</span>.</>}
+          {t.saves(best === 'bi' ? t.dualShort : t.simpleShort, f.eur(diff), a.nDays, f.eur(diff / a.nDays * 365))}
+          {hasInj && t.injWorth(f.eur(a.revenue))}
         </p>
         <details className="mt-4 rounded-xl bg-soft p-4">
-          <summary className="cursor-pointer text-sm font-medium">Ajustar preços ao teu contrato</summary>
+          <summary className="cursor-pointer text-sm font-medium">{t.adjust}</summary>
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <PriceInput label="Simples" value={prices.simples} onChange={(v) => setPrices({ ...prices, simples: v })} />
-            <PriceInput label="Bi-horário fora do vazio" value={prices.fora} onChange={(v) => setPrices({ ...prices, fora: v })} />
-            <PriceInput label="Bi-horário vazio" value={prices.vazio} onChange={(v) => setPrices({ ...prices, vazio: v })} />
-            {hasInj && <PriceInput label="Venda à rede" value={prices.venda} onChange={(v) => setPrices({ ...prices, venda: v })} />}
+            <PriceInput id="p-simples" label={t.pSimple} value={prices.simples} onChange={(v) => setPrices({ ...prices, simples: v })} />
+            <PriceInput id="p-fora" label={t.pPeak} value={prices.fora} onChange={(v) => setPrices({ ...prices, fora: v })} />
+            <PriceInput id="p-vazio" label={t.pOff} value={prices.vazio} onChange={(v) => setPrices({ ...prices, vazio: v })} />
+            {hasInj && <PriceInput id="p-venda" label={t.pSell} value={prices.venda} onChange={(v) => setPrices({ ...prices, venda: v })} />}
           </div>
-          <p className="mt-3 text-xs text-muted">Valores de exemplo, sem IVA, taxas nem termo de potência. Põe os da tua fatura para uma comparação justa. Ponta segue o ciclo diário (inverno 9h–10h30 e 18h–20h30; verão 10h30–13h e 19h30–21h).</p>
+          <p className="mt-3 text-xs text-muted">{t.priceNote}</p>
         </details>
       </CardContent>
     </Card>
@@ -429,22 +543,23 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
 /* ---------- insights ---------- */
 
 function Insights({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
+  const { t, f } = useI18n()
   const avgDay = a.perDay || 1
   const wk = a.avgWeekday ? (a.avgWeekend / a.avgWeekday - 1) * 100 : 0
   const items = [
-    { icon: <Moon />, t: 'Consumo fantasma', b: <>Há sempre cerca de <b>{nf(0).format(a.baseKW * 1000)} W</b> ligados (frigorífico, router, standby). Num ano são <b>{kwh(a.phantomYearKWh, 0)}</b>, perto de <b>{eur(a.phantomYearKWh * 0.165)}</b>.</> },
-    { icon: <Zap />, t: 'Hora mais gulosa', b: <>Em média, o consumo é mais alto entre as <b>{a.busiestHour}h e as {(a.busiestHour + 1) % 24}h</b>.</> },
-    { icon: <CalendarDays />, t: 'Fim de semana', b: <>Aos sábados e domingos gastas <b>{nf(0).format(Math.abs(wk))}% {wk >= 0 ? 'mais' : 'menos'}</b> do que num dia útil ({nf(1).format(a.avgWeekend)} vs. {nf(1).format(a.avgWeekday)} kWh).</> },
-    a.top[0] && { icon: <TrendingUp />, t: 'Dia recorde', b: <><b>{dLong(a.top[0].t)}</b>: {kwh(a.top[0].cons)}, {nf(1).format(a.top[0].cons / avgDay)}× a tua média.</> },
-    hasInj && { icon: <Sun />, t: 'Sol a mais', b: <><b>{nf(0).format(a.sunShare * 100)}%</b> do que injetas sai entre as 11h e as 17h. Pôr máquinas a lavar a essa hora aproveita energia que hoje dás à rede.</> },
-    { icon: <Car />, t: 'Em quilómetros', b: <>A energia que tiraste da rede dava para uns <b>{nf(0).format(a.cons / 0.17)} km</b> num carro elétrico.</> },
+    { icon: <Moon />, t: t.iPhantom, b: t.iPhantomB(f.nf(0).format(a.baseKW * 1000), f.kwh(a.phantomYearKWh, 0), f.eur(a.phantomYearKWh * DEFAULT_PRICES.simples)) },
+    { icon: <Zap />, t: t.iHour, b: t.iHourB(a.busiestHour, (a.busiestHour + 1) % 24) },
+    { icon: <CalendarDays />, t: t.iWeekend, b: t.iWeekendB(f.nf(0).format(Math.abs(wk)), wk >= 0, f.nf(1).format(a.avgWeekend), f.nf(1).format(a.avgWeekday)) },
+    a.top[0] && { icon: <TrendingUp />, t: t.iRecord, b: t.iRecordB(f.dLong(a.top[0].t), f.kwh(a.top[0].cons), f.nf(1).format(a.top[0].cons / avgDay)) },
+    hasInj && { icon: <Sun />, t: t.iSun, b: t.iSunB(f.nf(0).format(a.sunShare * 100)) },
+    { icon: <Car />, t: t.iKm, b: t.iKmB(f.nf(0).format(a.cons / 0.17)) },
   ].filter(Boolean) as { icon: React.ReactNode; t: string; b: React.ReactNode }[]
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>O que os teus dados dizem</CardTitle>
-          <CardDescription>Curiosidades calculadas a partir das leituras.</CardDescription>
+          <CardTitle>{t.insTitle}</CardTitle>
+          <CardDescription>{t.insDesc}</CardDescription>
         </div>
       </CardHeader>
       <CardContent className="grid gap-3">
@@ -463,21 +578,22 @@ function Insights({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
 }
 
 function TopDays({ a }: { a: Analysis }) {
+  const { t, f } = useI18n()
   const max = a.top[0]?.cons || 1
   return (
     <Card className="mt-5">
       <CardHeader>
         <div>
-          <CardTitle>Os dias que mais pesaram</CardTitle>
-          <CardDescription>Os cinco dias com mais consumo da rede no período escolhido{a.low ? <>; o mais leve foi {dShort(a.low.t)}, com {kwh(a.low.cons)}</> : null}.</CardDescription>
+          <CardTitle>{t.topTitle}</CardTitle>
+          <CardDescription>{t.topDesc(a.low ? t.lowFmt(f.dShort(a.low.t), f.kwh(a.low.cons)) : null)}</CardDescription>
         </div>
       </CardHeader>
       <CardContent className="grid gap-2.5">
         {a.top.map((d, k) => (
-          <div key={d.t} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_4.5rem] sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_5.5rem] items-center gap-3 text-sm">
-            <span className="truncate capitalize">{new Date(d.t).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          <div key={d.t} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_5.5rem]">
+            <span className="truncate">{f.dRow(d.t)}</span>
             <span className="h-6 rounded-md bg-soft"><span className="block h-full rounded-md" style={{ width: `${(d.cons / max) * 100}%`, background: k === 0 ? 'var(--cons)' : 'color-mix(in oklab, var(--cons) 55%, var(--soft))' }} /></span>
-            <span className="text-right num whitespace-nowrap">{kwh(d.cons)}</span>
+            <span className="text-right num whitespace-nowrap">{f.kwh(d.cons)}</span>
           </div>
         ))}
       </CardContent>

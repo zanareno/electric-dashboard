@@ -1,6 +1,7 @@
+import type * as React from 'react'
 import * as ToggleGroupPrimitive from '@radix-ui/react-toggle-group'
 import { cn } from '@/lib/utils'
-type Opt<T extends string> = { value: T; label: string }
+type Opt<T extends string> = { value: T; label: React.ReactNode }
 export function Segmented<T extends string>({ value, onChange, options, className, label }: { value: T; onChange: (v: T) => void; options: Opt<T>[]; className?: string; label: string }) {
   return (
     <ToggleGroupPrimitive.Root type="single" value={value} aria-label={label}

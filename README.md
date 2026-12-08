@@ -1,37 +1,132 @@
-# Os meus consumos ⚡
+<div align="center">
 
-Pequena app web para perceber os consumos reais de eletricidade a partir do Excel que a **E-Redes** disponibiliza no Balcão Digital (leituras de 15 em 15 minutos).
+**English (en-GB)** · [Português (pt-PT)](README.pt-PT.md)
 
-Importa-se o ficheiro `.xlsx` (arrastar ou escolher) e a app mostra:
+# ⚡ Electric Dashboard
 
-- **Resumo**: consumo da rede, energia injetada (painéis solares), pico de potência e consumo de base (o que fica sempre ligado).
-- **Evolução** diária, semanal ou mensal (consumo para cima, injeção para baixo).
-- **Um dia típico**: potência média por hora, com dias úteis e fim de semana.
-- **Mapa de calor** por dia da semana e hora.
-- **Simples ou bi-horário?**: repartição vazio / cheias / ponta (ciclo diário) e custo com preços editáveis.
-- **Curiosidades**: consumo fantasma, hora mais gulosa, dia recorde, aproveitamento solar.
+**See what your home really uses, straight from your E-Redes meter readings.**
 
-O ficheiro é lido só no navegador; nada é enviado para nenhum servidor.
+[![CI](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml)
+[![Licence: AGPL v3](https://img.shields.io/badge/licence-AGPL--3.0-blue.svg)](LICENSE)
 
-## Formato do ficheiro
+<img src="docs/dashboard-light.png" alt="Dashboard with sample data, light theme" width="860">
 
-Folha "Dados de Energia" exportada pela E-Redes: linhas de metadados (CPE, datas, intervalo) e depois a tabela
-`Contador | Data | Hora | Consumo medido na IC, Ativa (kW) | Estado | Injeção na rede medida na IC, Ativa (kW) | Estado | Consumo registado, Ativa (kW) | Estado | Injeção registada, Ativa (kW) | Estado`.
-A hora marca o **fim** de cada intervalo de 15 min e os valores são potências médias em kW (energia = kW × 0,25 h).
-O leitor (`src/lib/parse.ts`) também aceita variações: colunas em kWh, data e hora juntas, números com vírgula, CSV.
+</div>
 
-## Desenvolvimento
+## What it is
+
+Electric Dashboard is a small, privacy-first web app for households in Portugal. You import the Excel file that **E-Redes** (the Portuguese electricity distribution operator) lets you download from its *Balcão Digital*, and the app turns thousands of 15-minute readings into clear charts and useful findings.
+
+Everything runs in your browser. Your file is never uploaded anywhere.
+
+## Features
+
+- **Drag-and-drop import** of the E-Redes `.xlsx` export (also reads similar CSV/Excel files).
+- **Headline figures**: energy taken from the grid, energy exported (solar panels), peak power and base load (what is always switched on).
+- **Trend chart** by day, week or month, with grid consumption above the axis and export below it.
+- **A typical day**: average power per hour, with weekdays and weekends shown separately.
+- **Heat map** of average power by weekday and hour.
+- **Flat vs. two-period tariff**: how your use splits into off-peak, mid-peak and peak (Portuguese *ciclo diário*), with editable prices to see which tariff is cheaper for you.
+- **Fun facts**: phantom load and its yearly cost, hungriest hour, weekday vs. weekend, record day, how much of your export happens around midday.
+- **Heaviest days** ranking.
+- **Portuguese and English** interface (PT / EN switch at the top).
+- **Light and dark themes** (sun / moon switch at the top).
+- **Optional local storage**: a consent banner asks whether to keep your data in this browser. If you accept, you don't need to import your files again, and each new file is **merged** with the readings you already have (same CPE).
+- **Sample data** to try the app without a file.
+
+<img src="docs/dashboard-dark.png" alt="Dashboard in Portuguese with the dark theme" width="860">
+
+## How to get your E-Redes file
+
+1. Sign in to the [E-Redes Balcão Digital](https://balcaodigital.e-redes.pt/).
+2. Go to your installation's consumption readings (*Consumos* / *Leituras*).
+3. Choose the period and export the 15-minute readings to Excel.
+4. Drop the downloaded file into the app.
+
+## File format
+
+The E-Redes export has one sheet, *Dados de Energia*, with a few metadata rows (CPE, start and end date, interval) followed by this table:
+
+| Column | Meaning |
+|---|---|
+| `Contador` | Meter number |
+| `Data` | Date, `YYYY/MM/DD` |
+| `Hora` | Time `HH:MM`, marking the **end** of each 15-minute interval (`00:15` … `00:00` of the next day) |
+| `Consumo registado, Ativa (kW)` | Average power drawn from the grid in the interval |
+| `Injeção registada, Ativa (kW)` | Average power exported to the grid in the interval |
+| `Consumo / Injeção medido na IC, Ativa (kW)` | Net values measured at the installation (with self-consumption) |
+| `Estado` | `Real` or `Estimado` for each value |
+
+Values use a decimal comma and `-` for zero. Energy is computed as `kW × 0.25 h`. The parser (`src/lib/parse.ts`) also copes with kWh columns, a combined date-time column, Excel date cells and CSV files.
+
+### How the analyses are calculated
+
+- **Base load**: for each night, the lowest hourly consumption between 00:00 and 06:00 (when there is no sun); the median across nights.
+- **Tariff periods** (*ciclo diário*): off-peak 22:00–08:00; peak 09:00–10:30 and 18:00–20:30 in winter time, 10:30–13:00 and 19:30–21:00 in summer time; mid-peak the rest.
+- **Costs** use energy prices only (no VAT, fees or power charge). The defaults are examples: enter the prices on your bill.
+
+## Privacy
+
+- The file is read with [SheetJS](https://sheetjs.com/) inside your browser. There is no server and no analytics.
+- Nothing is stored unless you accept the banner. Then readings and preferences go to the browser's `localStorage` only, and you can delete them at any time from the link at the bottom of the page.
+
+## Running it locally
+
+Requirements: Node.js 20 or newer.
 
 ```bash
+git clone https://github.com/zanareno/electric-dashboard.git
+cd electric-dashboard
 npm install
-npm run dev          # servidor local
-npm run build        # build para produção (dist/)
-npm run build:single # um único index.html autónomo
-npm run typecheck
+npm run dev          # development server at http://localhost:5173
 ```
 
-Stack: Vite + React 19 + TypeScript, Tailwind CSS v4, componentes ao estilo shadcn/ui (Radix), Recharts, SheetJS (xlsx), ícones Lucide, fonte Geist.
+Other scripts:
 
-## Deploy no Vercel
+| Script | What it does |
+|---|---|
+| `npm run build` | Production build in `dist/` |
+| `npm run build:single` | One self-contained `index.html` (all CSS and JS inlined) |
+| `npm run preview` | Serves the production build |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | Lint with oxlint |
 
-Importar o repositório no Vercel: o framework **Vite** é detetado automaticamente (build `npm run build`, saída `dist`).
+## Deploying
+
+It is a static site, so any static host works.
+
+- **Vercel**: import the repository; the Vite preset is detected (build `npm run build`, output `dist`).
+- **Netlify / Cloudflare Pages / GitHub Pages**: build command `npm run build`, publish directory `dist`.
+
+## Tech stack
+
+- [Vite](https://vite.dev/) + [React 19](https://react.dev/) + TypeScript
+- [Tailwind CSS v4](https://tailwindcss.com/)
+- Components in the style of [shadcn/ui](https://ui.shadcn.com/), built on [Radix UI](https://www.radix-ui.com/)
+- [Recharts](https://recharts.org/) for charts
+- [SheetJS](https://sheetjs.com/) for reading Excel files
+- [Lucide](https://lucide.dev/) icons and the [Geist](https://vercel.com/font) typeface
+
+## Project structure
+
+```
+src/
+├── App.tsx                 # Layout, top bar, consent, dashboard sections
+├── components/ui/          # Card, Button, Tabs, segmented toggle (shadcn-style)
+├── lib/
+│   ├── parse.ts            # E-Redes Excel/CSV parser
+│   ├── analysis.ts         # Aggregations, tariff periods, insights
+│   ├── i18n.tsx            # Portuguese and English texts
+│   └── sample.ts           # Sample data generator
+└── index.css               # Theme tokens (light and dark)
+```
+
+## Contributing
+
+Ideas, bug reports and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md). If your E-Redes file is not read correctly, open an issue describing its columns, but **never attach your real file**: it contains your CPE and personal consumption data.
+
+## Licence
+
+[GNU Affero General Public License v3.0](LICENSE).
+
+This project is not affiliated with or endorsed by E-Redes.
