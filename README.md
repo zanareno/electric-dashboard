@@ -6,6 +6,8 @@
 
 **See what your home really uses, straight from your E-Redes meter readings.**
 
+**[▶ Open the app](https://zanareno.github.io/electric-dashboard/)**
+
 [![CI](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml)
 [![Licence: AGPL v3](https://img.shields.io/badge/licence-AGPL--3.0-blue.svg)](LICENSE)
 
@@ -93,7 +95,7 @@ Other scripts:
 
 ## Deploying
 
-It is a static site, so any static host works.
+It is a static site, so any static host works. The live version is published to **GitHub Pages** by `.github/workflows/pages.yml` on every push to `main`.
 
 - **Vercel**: import the repository; the Vite preset is detected (build `npm run build`, output `dist`).
 - **Netlify / Cloudflare Pages / GitHub Pages**: build command `npm run build`, publish directory `dist`.

@@ -6,6 +6,8 @@
 
 **Percebe quanto a tua casa gasta de facto, a partir das leituras do contador da E-Redes.**
 
+**[▶ Abrir a app](https://zanareno.github.io/electric-dashboard/)**
+
 [![CI](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/zanareno/electric-dashboard/actions/workflows/ci.yml)
 [![Licença: AGPL v3](https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-blue.svg)](LICENSE)
 
@@ -89,7 +91,7 @@ npm run dev          # servidor de desenvolvimento em http://localhost:5173
 
 ## Publicar
 
-É um site estático. No **Vercel** basta importar o repositório (o preset Vite é detetado: build `npm run build`, saída `dist`). Netlify, Cloudflare Pages ou GitHub Pages funcionam com as mesmas definições.
+É um site estático. A versão online é publicada no **GitHub Pages** pelo `.github/workflows/pages.yml` a cada push para `main`. No **Vercel** basta importar o repositório (o preset Vite é detetado: build `npm run build`, saída `dist`). Netlify, Cloudflare Pages ou GitHub Pages funcionam com as mesmas definições.
 
 ## Tecnologia
 
