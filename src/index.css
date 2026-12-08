@@ -1,0 +1,45 @@
+/* VOICE  calm, exact, a little playful: a home meter that talks back
+   IDEA   a precision instrument: the electricity meter on the wall
+   PICTURE a dial with an orange pointer when empty; then the daily balance chart, full width
+   COLOUR aluminium ground, black ink, orange pointer = consumption, blue = injection
+   TYPE   Geist 600 titles, Geist body, tabular figures */
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e9eaec, #141517);
+  --card: light-dark(#ffffff, #1c1d20);
+  --ink: light-dark(#0e0f11, #eeeff1);
+  --muted: light-dark(#5d6168, #9a9ea6);
+  --line: light-dark(#d5d7db, #2c2e33);
+  --soft: light-dark(#f3f4f5, #232428);
+  --cons: light-dark(#ff4f00, #f2551a);
+  --inj: light-dark(#257de0, #338ced);
+  --cons-soft: light-dark(#ffe3d6, #3a2117);
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+
+@theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-cons: var(--cons);
+  --color-inj: var(--inj);
+  --color-cons-soft: var(--cons-soft);
+}
+
+* { min-width: 0 }
+html, body { background: var(--bg); color: var(--ink) }
+body { margin: 0; font: 16px/1.55 var(--font-sans); overflow-x: clip; -webkit-font-smoothing: antialiased }
+.num { font-variant-numeric: tabular-nums }
+.recharts-wrapper *:focus { outline: none }
+@keyframes sweep { from { transform: rotate(-70deg) } 60% { transform: rotate(38deg) } to { transform: rotate(22deg) } }
+.needle { transform-origin: 160px 170px; animation: sweep 1.6s cubic-bezier(.2,.8,.2,1) both }
+@media (prefers-reduced-motion: reduce) { .needle { animation: none; transform: rotate(22deg) } }
