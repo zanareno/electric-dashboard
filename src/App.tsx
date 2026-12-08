@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis, ResponsiveContainer, Area, AreaChart } from 'recharts'
-import { Upload, FileSpreadsheet, Sparkles, Sun, Zap, Moon, Gauge, Plug, RotateCcw, ShieldCheck, TrendingUp, Car, CalendarDays } from 'lucide-react'
+import { Upload, FileSpreadsheet, Sparkles, Sun, Zap, Moon, Gauge, Plug, House, ShieldCheck, FolderOpen, ExternalLink, TrendingUp, Car, CalendarDays } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Segmented } from '@/components/ui/toggle-group'
@@ -135,11 +135,11 @@ export default function App() {
         )}
         <div className="mx-auto max-w-[1240px] px-[max(4vw,14px)] pt-5">
           <TopBar ds={ds} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onPick={pick} busy={busy}
-            onReset={() => { setDs(null); try { localStorage.removeItem(STORE) } catch { /* */ } }} />
+            onReset={() => { setDs(null); setInfo(null); setErrKey(null) }} />
         </div>
         {ds
           ? <Dashboard ds={ds} prices={prices} setPrices={setPrices} err={err} info={info} />
-          : <Empty onPick={pick} onSample={() => setDs(sampleDataset())} busy={busy} err={err} />}
+          : <Empty onPick={pick} onSample={() => setDs(sampleDataset())} busy={busy} err={err} stored={consent === 'yes' ? load() : null} onOpen={(d) => setDs(d)} />}
         <StorageNote consent={consent} decide={decide} />
         {consent === null && <ConsentBanner decide={decide} />}
       </div>
@@ -195,7 +195,7 @@ function TopBar({ ds, lang, setLang, theme, setTheme, onPick, onReset, busy }: {
       <div className="flex flex-wrap items-center gap-2">
         {ds && <>
           <Button variant="outline" size="sm" onClick={onPick} disabled={busy}><FileSpreadsheet />{busy ? t.readingShort : t.importOther}</Button>
-          <Button variant="ghost" size="sm" onClick={onReset} aria-label={t.close} title={t.close}><RotateCcw /></Button>
+          <Button variant="ghost" size="sm" onClick={onReset} aria-label={t.close} title={t.close}><House /></Button>
         </>}
         <Segmented label="Idioma / Language" value={lang} onChange={setLang} options={[{ value: 'pt', label: 'PT' }, { value: 'en', label: 'EN' }]} />
         <Segmented label={theme === 'dark' ? 'Dark' : 'Light'} value={theme} onChange={setTheme}
@@ -233,13 +233,34 @@ function Dial() {
   )
 }
 
-function Empty({ onPick, onSample, busy, err }: { onPick: () => void; onSample: () => void; busy: boolean; err: string | null }) {
+const EREDES_URL = 'https://balcaodigital.e-redes.pt/'
+function EredesLink({ className }: { className?: string }) {
   const { t } = useI18n()
+  return (
+    <a href={EREDES_URL} target="_blank" rel="noopener noreferrer"
+      className={cn('inline-flex min-h-11 items-center gap-1.5 text-[15px] font-medium text-ink underline decoration-cons decoration-2 underline-offset-4 hover:text-cons focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cons rounded', className)}>
+      {t.eredesLink}<ExternalLink className="size-4 shrink-0" />
+    </a>
+  )
+}
+
+function Empty({ onPick, onSample, busy, err, stored, onOpen }: { onPick: () => void; onSample: () => void; busy: boolean; err: string | null; stored: { ds: Dataset } | null; onOpen: (d: Dataset) => void }) {
+  const { t, f } = useI18n()
+  const sr = stored?.ds.readings
   return (
     <main className="mx-auto grid max-w-[1180px] gap-10 px-[max(5vw,16px)] py-[clamp(28px,5vw,64px)] lg:grid-cols-[1.05fr_1fr] lg:items-center">
       <div className="order-2 lg:order-1">
         <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-card px-3 py-1 text-sm text-muted ring-1 ring-line"><Zap className="size-4 text-cons" />{t.badge}</p>
         <h1 className="text-[clamp(34px,5vw,52px)] font-semibold leading-[1.05] tracking-tight [text-wrap:balance]">{t.heroTitle}</h1>
+        {stored && sr && sr.length > 0 && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink bg-card p-4">
+            <div>
+              <p className="font-semibold">{t.savedTitle}</p>
+              <p className="text-sm text-muted num">{stored.ds.cpe ? `CPE ${stored.ds.cpe} · ` : ''}{t.savedInfo(f.dShort(sr[0].t), f.dShort(sr[sr.length - 1].t), Math.floor((sr[sr.length - 1].t - sr[0].t) / DAY) + 1)}</p>
+            </div>
+            <Button variant="accent" onClick={() => onOpen(stored.ds)}><FolderOpen />{t.savedOpen}</Button>
+          </div>
+        )}
         <p className="mt-4 max-w-[52ch] text-[17px] text-muted">{t.heroText}</p>
         <button onClick={onPick} disabled={busy}
           className="group mt-8 flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-line bg-card px-6 py-9 text-center transition hover:border-cons hover:bg-cons-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cons">
@@ -247,6 +268,7 @@ function Empty({ onPick, onSample, busy, err }: { onPick: () => void; onSample: 
           <span className="text-lg font-semibold">{busy ? t.reading : t.pickFile}</span>
           <span className="text-sm text-muted">{t.whereFrom}</span>
         </button>
+        <EredesLink className="mt-3" />
         {err && <p role="alert" className="mt-3 rounded-xl bg-cons-soft px-4 py-3 text-sm">{err}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button variant="outline" onClick={onSample}><Sparkles />{t.trySample}</Button>
@@ -301,7 +323,8 @@ function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: 
         <Insights a={a} hasInj={ds.hasInjection} />
       </div>
       <TopDays a={a} />
-      <p className="mt-10 mb-3 flex items-center gap-2 text-sm text-muted"><ShieldCheck className="size-4 shrink-0" />{t.footer} {ds.estimated > 0 && t.estimated(ds.estimated)}</p>
+      <EredesLink className="mt-8 text-sm" />
+      <p className="mt-2 mb-3 flex items-center gap-2 text-sm text-muted"><ShieldCheck className="size-4 shrink-0" />{t.footer} {ds.estimated > 0 && t.estimated(ds.estimated)}</p>
     </main>
   )
 }
