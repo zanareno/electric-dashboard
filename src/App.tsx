@@ -526,9 +526,9 @@ function PriceInput({ id, label, value, onChange }: { id: string; label: string;
     <label htmlFor={id} className="flex min-w-0 flex-col gap-1 text-sm text-muted">
       <span className="truncate">
       {label}</span>
-      <span className="flex h-10 items-center gap-1 rounded-lg border border-line bg-card px-3 focus-within:ring-2 focus-within:ring-cons">
-        <input id={id} type="number" inputMode="decimal" step="0.001" min="0" value={value} onChange={(e) => onChange(Math.max(0, +e.target.value || 0))} className="w-full min-w-0 bg-transparent text-base text-ink outline-none num" />
-        <span className="whitespace-nowrap text-xs">€/kWh</span>
+      <span className="flex h-10 items-center gap-2 rounded-lg border border-line bg-card pl-3 pr-3.5 focus-within:ring-2 focus-within:ring-cons">
+        <input id={id} type="number" inputMode="decimal" step="0.001" min="0" value={value} onChange={(e) => onChange(Math.max(0, +e.target.value || 0))} className="w-0 min-w-0 flex-1 bg-transparent text-base text-ink outline-none num [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+        <span className="shrink-0 whitespace-nowrap text-xs">€/kWh</span>
       </span>
     </label>
   )
@@ -614,20 +614,32 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
             <ChevronRight className="size-4 text-muted transition-transform group-open:rotate-90" aria-hidden />{t.adjust}
           </summary>
           <div className="grid gap-4 px-4 pb-4">
-            {([
-              ['simples', [['p-simples', t.price, 'simples']]],
-              ['bi', [['p-fora', t.fora, 'fora'], ['p-vazio', t.vazio, 'vazio']]],
-              ['tri', [['p-trip', t.ponta, 'triP'], ['p-tric', t.cheias, 'triC'], ['p-triv', t.vazio, 'triV']]],
-            ] as [Tariff, [string, string, keyof Prices][]][]).map(([k, fields]) => (
-              <fieldset key={k} className={cn('rounded-xl border p-3', k === tar ? 'border-ink' : 'border-line')}>
-                <legend className="flex items-center gap-2 px-1 text-sm font-medium">{tariffName(t, k)}
-                  {k === tar && <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">{t.current}</span>}
-                </legend>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {fields.map(([id, label, key]) => <PriceInput key={id} id={id} label={label} value={prices[key] as number} onChange={(v) => set({ [key]: v })} />)}
-                </div>
-              </fieldset>
-            ))}
+            {(() => {
+              const groups = ([
+                ['simples', [['p-simples', t.price, 'simples']]],
+                ['bi', [['p-fora', t.fora, 'fora'], ['p-vazio', t.vazio, 'vazio']]],
+                ['tri', [['p-trip', t.ponta, 'triP'], ['p-tric', t.cheias, 'triC'], ['p-triv', t.vazio, 'triV']]],
+              ] as [Tariff, [string, string, keyof Prices][]][])
+              const box = ([k, fields]: [Tariff, [string, string, keyof Prices][]]) => (
+                <fieldset key={k} className={cn('rounded-xl border p-3', k === tar ? 'border-ink' : 'border-line')}>
+                  <legend className="flex items-center gap-2 px-1 text-sm font-medium">{tariffName(t, k)}
+                    {k === tar && <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">{t.current}</span>}
+                  </legend>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {fields.map(([id, label, key]) => <PriceInput key={id} id={id} label={label} value={prices[key] as number} onChange={(v) => set({ [key]: v })} />)}
+                  </div>
+                </fieldset>
+              )
+              return <>
+                {box(groups.find((g) => g[0] === tar)!)}
+                <details className="group/o">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm text-muted select-none outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-cons rounded [&::-webkit-details-marker]:hidden">
+                    <ChevronRight className="size-3.5 transition-transform group-open/o:rotate-90" aria-hidden />{t.otherPrices}
+                  </summary>
+                  <div className="mt-3 grid gap-4">{groups.filter((g) => g[0] !== tar).map(box)}</div>
+                </details>
+              </>
+            })()}
             <p className="text-xs text-muted">{t.priceNote}</p>
           </div>
         </details>

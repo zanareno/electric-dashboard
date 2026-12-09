@@ -63,7 +63,7 @@ const pt = {
   saves: (best: string, diff: string, n: number, year: string) => <>Com estes preços, o <b className="font-semibold">{best}</b> poupa-te <b className="font-semibold num">{diff}</b> em {n} dias, cerca de <span className="num">{year}</span> por ano.</>,
   simpleShort: 'simples', dualShort: 'bi-horário',
   injWorth: (v: string) => <> A energia injetada valeria <span className="num">{v}</span>.</>,
-  adjust: 'Ajustar preços ao teu contrato', price: 'Preço',
+  adjust: 'Ajustar preços ao teu contrato', price: 'Preço', otherPrices: 'Preços dos outros tarifários (só para a comparação)',
   pSimple: 'Simples', pPeak: 'Bi-horário fora do vazio', pOff: 'Bi-horário vazio', pSell: 'Venda à rede',
   priceNote: 'Valores de exemplo, sem IVA, taxas nem termo de potência. Põe os da tua fatura para uma comparação justa. Ponta segue o ciclo diário (inverno 9h–10h30 e 18h–20h30; verão 10h30–13h e 19h30–21h).',
   // insights
@@ -165,7 +165,7 @@ const en: Dict = {
   saves: (best: string, diff: string, n: number, year: string) => <>With these prices, the <b className="font-semibold">{best}</b> tariff saves you <b className="font-semibold num">{diff}</b> over {n} days, about <span className="num">{year}</span> a year.</>,
   simpleShort: 'flat', dualShort: 'two-period',
   injWorth: (v: string) => <> The exported energy would be worth <span className="num">{v}</span>.</>,
-  adjust: 'Set the prices from your contract', price: 'Price',
+  adjust: 'Set the prices from your contract', price: 'Price', otherPrices: 'Prices for the other tariffs (comparison only)',
   pSimple: 'Flat', pPeak: 'Two-period, outside off-peak', pOff: 'Two-period, off-peak', pSell: 'Sale to the grid',
   priceNote: 'Example prices, without VAT, fees or the power charge. Use the ones on your bill for a fair comparison. Peak follows the daily cycle (winter 9:00–10:30 and 18:00–20:30; summer 10:30–13:00 and 19:30–21:00).',
   insTitle: 'What your data says', insDesc: 'Fun facts computed from the readings.',
