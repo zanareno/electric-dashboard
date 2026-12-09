@@ -138,7 +138,7 @@ export default function App() {
             onReset={() => { setDs(null); setInfo(null); setErrKey(null) }} />
         </div>
         {ds
-          ? <Dashboard ds={ds} prices={prices} setPrices={setPrices} err={err} info={info} />
+          ? <Dashboard ds={ds} prices={prices} setPrices={setPrices} err={err} info={info} onSample={(solar) => setDs(sampleDataset(solar))} />
           : <Empty onPick={pick} onSample={() => setDs(sampleDataset())} busy={busy} err={err} stored={consent === 'yes' ? load() : null} onOpen={(d) => setDs(d)} />}
         <StorageNote consent={consent} decide={decide} />
         {consent === null && <ConsentBanner decide={decide} />}
@@ -282,7 +282,7 @@ function Empty({ onPick, onSample, busy, err, stored, onOpen }: { onPick: () => 
 
 /* ---------------- Dashboard ---------------- */
 
-function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: Prices; setPrices: (p: Prices) => void; err: string | null; info: string | null }) {
+function Dashboard({ ds, prices, setPrices, err, info, onSample }: { ds: Dataset; prices: Prices; setPrices: (p: Prices) => void; err: string | null; info: string | null; onSample: (solar: boolean) => void }) {
   const { t, f } = useI18n()
   const [range, setRange] = useState<Range>('tudo')
   const [src, setSrc] = useState<Source>('reg')
@@ -317,6 +317,9 @@ function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: 
         <span className="flex items-center gap-2 text-sm text-muted">{t.tariffLabel}
           <Segmented label={t.tariffLabel} value={prices.tariff} onChange={(x) => setPrices({ ...prices, tariff: x })} options={[{ value: 'simples', label: t.tSimples }, { value: 'bi', label: t.tBi }, { value: 'tri', label: t.tTri }]} />
         </span>
+        {ds.fileName === SAMPLE && <span className="flex items-center gap-2 text-sm text-muted">{t.panelsLabel}
+          <Segmented label={t.panelsLabel} value={ds.hasInjection ? 'sim' : 'nao'} onChange={(x) => onSample(x === 'sim')} options={[{ value: 'sim', label: t.withPanels }, { value: 'nao', label: t.noPanels }]} />
+        </span>}
         {ds.hasNet && <Segmented label={t.source} value={src} onChange={setSrc} options={[{ value: 'reg', label: t.registered }, { value: 'ic', label: t.measured }]} />}
       </div>
       {ds.hasNet && <p className="mt-2 max-w-[80ch] text-sm text-muted">{src === 'reg' ? t.srcHintReg : t.srcHintIc}</p>}

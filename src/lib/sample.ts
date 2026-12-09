@@ -2,7 +2,7 @@ import type { Dataset, Reading } from './parse'
 // deterministic pseudo-random
 let s = 7
 const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
-export function sampleDataset(): Dataset {
+export function sampleDataset(solar = true): Dataset {
   s = 7
   const end = new Date(); end.setHours(0, 0, 0, 0)
   const start = end.getTime() - 120 * 86400000
@@ -19,9 +19,9 @@ export function sampleDataset(): Dataset {
     if (rnd() < 0.01) boiler = 4
     if (boiler > 0) { kw += 2; boiler-- }
     const sun = Math.max(0, Math.sin(((h - 7.5) / 10) * Math.PI)) * (1.9 - 0.9 * doy / 120) * (0.4 + 0.6 * rnd())
-    const net = kw - sun
+    const net = solar ? kw - sun : kw
     const cons = Math.max(0, net) * 0.25, inj = Math.max(0, -net) * 0.25
     rs.push({ t, cons, inj, consNet: cons, injNet: inj })
   }
-  return { readings: rs, intervalMin: 15, fileName: 'dados-de-exemplo.xlsx', hasInjection: true, hasNet: false, estimated: 0, cpe: 'Exemplo' }
+  return { readings: rs, intervalMin: 15, fileName: 'dados-de-exemplo.xlsx', hasInjection: solar, hasNet: false, estimated: 0, cpe: 'Exemplo' }
 }
