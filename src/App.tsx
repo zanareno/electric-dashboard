@@ -308,7 +308,7 @@ function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: 
         <h1 className="mt-1 max-w-[24ch] text-[clamp(30px,4.4vw,48px)] font-semibold leading-[1.05] tracking-tight [text-wrap:balance]">
           {ds.hasInjection ? t.titleGrid(v) : t.titlePlain(v)}{ds.hasInjection && a.inj > a.cons ? t.titleSun : ''}.
         </h1>
-        <p className="mt-3 max-w-[70ch] text-[17px] text-muted">{t.projection(tariffName(t, prices.tariff), f.eur(a.costPerDay * 30.44), f.eur(a.costPerDay * 365))}</p>
+        <p className="mt-3 max-w-[70ch] text-[17px] text-muted">{t.projection(tariffName(t, prices.tariff), f.eur(a.costPerDay * 30.44), f.eur(a.costPerDay * 365))}{ds.hasInjection && prices.venda > 0 && t.projNet(f.eur((a.cost - a.revenue) / a.nDays * 30.44), f.eur((a.cost - a.revenue) / a.nDays * 365))}</p>
         {ds.fileName === SAMPLE && <p className="mt-2 text-sm text-muted">{t.sampleNote}</p>}
       </section>
 
@@ -568,12 +568,31 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
           ))}
         </div>
 
+        {hasInj ? (
+          <div className="mt-5 rounded-xl bg-soft p-4">
+            <p className="text-sm font-medium">{t.sellTitle}</p>
+            <p className="mt-1 text-xs text-muted">{t.sellDesc}</p>
+            <div className="mt-3 max-w-[220px]"><PriceInput id="p-venda" label={t.pSell} value={prices.venda} onChange={(v) => set({ venda: v })} /></div>
+            <table className="mt-4 w-full text-sm num">
+              <thead><tr className="text-xs text-muted"><th className="text-left font-normal" /><th className="text-right font-normal">{t.thisPeriod}</th><th className="text-right font-normal">{t.perMonth}</th><th className="text-right font-normal">{t.perYear}</th></tr></thead>
+              <tbody>
+                {[{ l: t.gross, v: a.cost, c: '' }, { l: t.sale, v: -a.revenue, c: 'text-muted' }, { l: t.net, v: a.cost - a.revenue, c: 'border-t border-line font-semibold text-[15px]' }].map((r) => (
+                  <tr key={r.l} className={r.c}>
+                    <td className="py-1.5 text-left">{r.l}</td>
+                    {[r.v, (r.v / a.nDays) * 30.44, (r.v / a.nDays) * 365].map((x, i) => <td key={i} className="py-1.5 text-right whitespace-nowrap">{f.eur(x)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {a.cost - a.revenue < 0 && <p className="mt-2 text-xs text-muted">{t.netGain}</p>}
+          </div>
+        ) : (
         <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl bg-soft p-4 text-center">
           {[{ l: t.thisPeriod, v: a.cost }, { l: t.perMonth, v: a.costPerDay * 30.44 }, { l: t.perYear, v: a.costPerDay * 365 }].map((o) => (
             <div key={o.l}><p className="text-[clamp(18px,2vw,24px)] font-semibold num whitespace-nowrap">{f.eur(o.v)}</p><p className="text-xs text-muted">{o.l}</p></div>
           ))}
         </div>
-
+        )}
         <p className="mt-5 text-sm font-medium">{t.compareTitle}</p>
         <div className="mt-2 grid gap-2">
           {all.map((o) => (
@@ -582,13 +601,12 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
                 {o.k === tar && <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">{t.current}</span>}
                 {o.k === best.k && <span className="whitespace-nowrap rounded-full bg-cons-soft px-2 py-0.5 text-xs font-medium text-cons">{t.cheapest}</span>}
               </span>
-              <span className="num whitespace-nowrap"><b className="font-semibold">{f.eur(yr(o.v))}</b> <span className="text-muted">/ {t.perYear.replace(/^por |^per /, '')}</span></span>
+              <span className="num whitespace-nowrap text-right"><b className="font-semibold">{f.eur(yr(o.v))}</b> <span className="text-muted">/ {t.perYear.replace(/^por |^per /, '')}</span>{hasInj && prices.venda > 0 && <span className="block text-xs text-muted">{t.netShort} {f.eur(yr(o.v - a.revenue))}</span>}</span>
             </div>
           ))}
         </div>
         <p className="mt-3 text-[15px]">
           {best.k === tar ? t.bestAlready : t.cheaperBy(tariffName(t, best.k), f.eur(yr(a.costs[tar] - best.v)))}
-          {hasInj && t.injWorth(f.eur(a.revenue))}
         </p>
         <details className="mt-4 rounded-xl bg-soft p-4">
           <summary className="cursor-pointer text-sm font-medium">{t.adjust}</summary>
@@ -599,7 +617,6 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
             <PriceInput id="p-trip" label={t.pTriP} value={prices.triP} onChange={(v) => set({ triP: v })} />
             <PriceInput id="p-tric" label={t.pTriC} value={prices.triC} onChange={(v) => set({ triC: v })} />
             <PriceInput id="p-triv" label={t.pTriV} value={prices.triV} onChange={(v) => set({ triV: v })} />
-            {hasInj && <PriceInput id="p-venda" label={t.pSell} value={prices.venda} onChange={(v) => set({ venda: v })} />}
           </div>
           <p className="mt-3 text-xs text-muted">{t.priceNote}</p>
         </details>
