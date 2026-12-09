@@ -81,7 +81,7 @@ const pt = {
   topDesc: (low: string | null) => <>Os cinco dias com mais consumo da rede no período escolhido{low ? <>; o mais leve foi {low}</> : null}.</>,
   lowFmt: (d: string, k: string) => `${d}, com ${k}`,
   // tariff selection
-  panelsLabel: 'Painéis', withPanels: 'Com painéis', noPanels: 'Sem painéis',
+  panelsLabel: 'Injeção na rede', withPanels: 'Com', noPanels: 'Sem',
   tariffLabel: 'Tarifário', tSimples: 'Simples', tBi: 'Bi-horário', tTri: 'Tri-horário',
   fora: 'Fora do vazio', foraD: '8h–22h',
   projection: (tar: string, m: string, y: string) => <>Com o tarifário <b className="font-semibold text-ink">{tar}</b>, a energia da rede custa-te cerca de <b className="font-semibold text-ink num">{m}</b> por mês (<span className="num">{y}</span> por ano).</>,
@@ -186,7 +186,7 @@ const en: Dict = {
   topTitle: 'The heaviest days',
   topDesc: (low: string | null) => <>The five days with the most grid consumption in the chosen period{low ? <>; the lightest was {low}</> : null}.</>,
   lowFmt: (d: string, k: string) => `${d}, with ${k}`,
-  panelsLabel: 'Panels', withPanels: 'With panels', noPanels: 'No panels',
+  panelsLabel: 'Grid export', withPanels: 'With', noPanels: 'Without',
   tariffLabel: 'Tariff', tSimples: 'Flat', tBi: 'Two-period', tTri: 'Three-period',
   fora: 'Outside off-peak', foraD: '8:00–22:00',
   projection: (tar: string, m: string, y: string) => <>On the <b className="font-semibold text-ink">{tar}</b> tariff, grid energy costs you about <b className="font-semibold text-ink num">{m}</b> a month (<span className="num">{y}</span> a year).</>,

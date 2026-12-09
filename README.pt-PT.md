@@ -37,7 +37,7 @@ Tudo corre no teu navegador. O ficheiro nunca é enviado para lado nenhum.
 - Interface em **português e inglês** (seletor PT / EN no topo).
 - **Tema claro e escuro** (sol / lua no topo).
 - **Guardar no navegador (opcional)**: um aviso pergunta se queres guardar os dados neste navegador. Se aceitares, não precisas de importar os ficheiros outra vez, e cada ficheiro novo **junta-se** às leituras que já tens (mesmo CPE).
-- **Dados de exemplo** para experimentar sem ficheiro, com um seletor *Com painéis / Sem painéis* para veres como fica uma casa com solar e outra que só importa da rede.
+- **Dados de exemplo** para experimentar sem ficheiro, com um seletor *Injeção na rede: Com / Sem* para veres como fica uma casa que produz e injeta energia (solar, eólica ou ambas) e outra que só importa da rede.
 
 ## Como obter o ficheiro da E-Redes
 

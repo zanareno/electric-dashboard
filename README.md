@@ -37,7 +37,7 @@ Everything runs in your browser. Your file is never uploaded anywhere.
 - **Portuguese and English** interface (PT / EN switch at the top).
 - **Light and dark themes** (sun / moon switch at the top).
 - **Optional local storage**: a consent banner asks whether to keep your data in this browser. If you accept, you don't need to import your files again, and each new file is **merged** with the readings you already have (same CPE).
-- **Sample data** to try the app without a file, with a *With panels / No panels* switch to see how it looks for a home with solar and one that only imports from the grid.
+- **Sample data** to try the app without a file, with a *Grid export: With / Without* switch to see how it looks for a home that produces and exports energy (solar, wind or both) and one that only imports from the grid.
 
 <img src="docs/dashboard-dark.png" alt="Dashboard in Portuguese with the dark theme" width="860">
 
