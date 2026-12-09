@@ -327,10 +327,8 @@ function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: 
         <Profile a={a} hasInj={ds.hasInjection} tariff={prices.tariff} />
         <Heatmap a={a} />
       </div>
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Tariffs a={aReg} prices={prices} setPrices={setPrices} hasInj={ds.hasInjection} />
-        <Insights a={a} hasInj={ds.hasInjection} />
-      </div>
+      <div className="mt-5"><Tariffs a={aReg} prices={prices} setPrices={setPrices} hasInj={ds.hasInjection} /></div>
+      <div className="mt-5"><Insights a={a} hasInj={ds.hasInjection} /></div>
       <TopDays a={a} />
       <EredesLink className="mt-8 text-sm" />
       <p className="mt-2 mb-3 flex items-center gap-2 text-sm text-muted"><ShieldCheck className="size-4 shrink-0" />{t.footer} {ds.estimated > 0 && t.estimated(ds.estimated)}</p>
@@ -558,6 +556,8 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
         </div>
       </CardHeader>
       <CardContent>
+        <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
+          <div>
         <div className="flex h-9 gap-[2px] overflow-hidden rounded-lg">
           {segs.map((s) => <div key={s.k} style={{ width: `${(s.v / tot) * 100}%`, background: s.c }} title={`${s.l}: ${f.kwh(s.v)}`} />)}
         </div>
@@ -571,49 +571,6 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
           ))}
         </div>
 
-        {hasInj ? (
-          <div className="mt-5 rounded-xl bg-soft p-4">
-            <p className="text-sm font-medium">{t.sellTitle}</p>
-            <p className="mt-1 text-xs text-muted">{t.sellDesc}</p>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-[460px]">
-              <PriceInput id="p-venda" label={t.pSell} value={prices.venda} onChange={(v) => set({ venda: v })} />
-              <PriceInput id="p-irs" label={t.pIrs} value={+((prices.irs ?? 0) * 100).toFixed(2)} unit="%" step="0.5" onChange={(v) => set({ irs: Math.min(v, 100) / 100 })} />
-            </div>
-            <table className="mt-4 w-full text-[13px] sm:text-sm num">
-              <thead><tr className="text-xs text-muted"><th className="text-left font-normal" /><th className="pl-2 text-right font-normal">{t.thisPeriod}</th><th className="pl-2 text-right font-normal">{t.perMonth}</th><th className="pl-2 text-right font-normal">{t.perYear}</th></tr></thead>
-              <tbody>
-                {[
-                  { l: t.saleGross, v: a.revenue, c: '' },
-                  { l: t.saleTax, v: -tx.tax, c: 'text-muted' },
-                  { l: t.saleNet, v: saleNet, c: 'border-t border-line font-medium' },
-                  { l: '', v: NaN, c: 'h-3' },
-                  { l: t.gridCost, v: a.cost, c: '' },
-                  { l: t.saleNet, v: -saleNet, c: 'text-muted' },
-                  { l: t.result, v: a.cost - saleNet, c: 'border-t border-line font-semibold text-[15px]' },
-                ].map((r, k) => (
-                  <tr key={k} className={r.c}>
-                    <td className="py-1.5 pr-2 text-left">{r.l}</td>
-                    {Number.isNaN(r.v) ? <td colSpan={3} /> : [r.v, (r.v / a.nDays) * 30.44, (r.v / a.nDays) * 365].map((x, i) => <td key={i} className="py-1.5 pl-2 text-right whitespace-nowrap">{f.eur(Math.abs(x) < 0.005 ? 0 : x)}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-3 text-[15px]">{tx.yearSale <= 1000 ? t.taxUnder(f.eur(tx.yearSale)) : t.taxOver(f.eur(tx.yearSale), f.eur(tx.yearSale - 1000), f.eur(tx.yearTax))}</p>
-            {a.cost - saleNet < 0 && <p className="mt-2 text-xs text-muted">{t.netGain}</p>}
-            <details className="group/x mt-3">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm text-muted select-none outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-cons rounded [&::-webkit-details-marker]:hidden">
-                <ChevronRight className="size-3.5 transition-transform group-open/x:rotate-90" aria-hidden />{t.taxHow}
-              </summary>
-              <p className="mt-2 text-xs leading-relaxed text-muted">{t.taxText}</p>
-            </details>
-          </div>
-        ) : (
-        <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl bg-soft p-4 text-center">
-          {[{ l: t.thisPeriod, v: a.cost }, { l: t.perMonth, v: a.costPerDay * 30.44 }, { l: t.perYear, v: a.costPerDay * 365 }].map((o) => (
-            <div key={o.l}><p className="text-[clamp(18px,2vw,24px)] font-semibold num whitespace-nowrap">{f.eur(o.v)}</p><p className="text-xs text-muted">{o.l}</p></div>
-          ))}
-        </div>
-        )}
         <p className="mt-5 text-sm font-medium">{t.compareTitle}</p>
         <div className="mt-2 grid gap-2">
           {all.map((o) => (
@@ -663,6 +620,53 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
             <p className="text-xs text-muted">{t.priceNote}</p>
           </div>
         </details>
+          </div>
+          <div>
+        {hasInj ? (
+          <div className="rounded-xl bg-soft p-4">
+            <p className="text-sm font-medium">{t.sellTitle}</p>
+            <p className="mt-1 text-xs text-muted">{t.sellDesc}</p>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-[460px]">
+              <PriceInput id="p-venda" label={t.pSell} value={prices.venda} onChange={(v) => set({ venda: v })} />
+              <PriceInput id="p-irs" label={t.pIrs} value={+((prices.irs ?? 0) * 100).toFixed(2)} unit="%" step="0.5" onChange={(v) => set({ irs: Math.min(v, 100) / 100 })} />
+            </div>
+            <table className="mt-4 w-full text-[13px] sm:text-sm num">
+              <thead><tr className="text-xs text-muted"><th className="text-left font-normal" /><th className="pl-2 text-right font-normal">{t.thisPeriod}</th><th className="pl-2 text-right font-normal">{t.perMonth}</th><th className="pl-2 text-right font-normal">{t.perYear}</th></tr></thead>
+              <tbody>
+                {[
+                  { l: t.saleGross, v: a.revenue, c: '' },
+                  { l: t.saleTax, v: -tx.tax, c: 'text-muted' },
+                  { l: t.saleNet, v: saleNet, c: 'border-t border-line font-medium' },
+                  { l: '', v: NaN, c: 'h-3' },
+                  { l: t.gridCost, v: a.cost, c: '' },
+                  { l: t.saleNet, v: -saleNet, c: 'text-muted' },
+                  { l: t.result, v: a.cost - saleNet, c: 'border-t border-line font-semibold text-[15px]' },
+                ].map((r, k) => (
+                  <tr key={k} className={r.c}>
+                    <td className="py-1.5 pr-2 text-left">{r.l}</td>
+                    {Number.isNaN(r.v) ? <td colSpan={3} /> : [r.v, (r.v / a.nDays) * 30.44, (r.v / a.nDays) * 365].map((x, i) => <td key={i} className="py-1.5 pl-2 text-right whitespace-nowrap">{f.eur(Math.abs(x) < 0.005 ? 0 : x)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-[15px]">{tx.yearSale <= 1000 ? t.taxUnder(f.eur(tx.yearSale)) : t.taxOver(f.eur(tx.yearSale), f.eur(tx.yearSale - 1000), f.eur(tx.yearTax))}</p>
+            {a.cost - saleNet < 0 && <p className="mt-2 text-xs text-muted">{t.netGain}</p>}
+            <details className="group/x mt-3">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm text-muted select-none outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-cons rounded [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-3.5 transition-transform group-open/x:rotate-90" aria-hidden />{t.taxHow}
+              </summary>
+              <p className="mt-2 text-xs leading-relaxed text-muted">{t.taxText}</p>
+            </details>
+          </div>
+        ) : (
+        <div className="grid grid-cols-3 gap-2 rounded-xl bg-soft p-4 text-center">
+          {[{ l: t.thisPeriod, v: a.cost }, { l: t.perMonth, v: a.costPerDay * 30.44 }, { l: t.perYear, v: a.costPerDay * 365 }].map((o) => (
+            <div key={o.l}><p className="text-[clamp(18px,2vw,24px)] font-semibold num whitespace-nowrap">{f.eur(o.v)}</p><p className="text-xs text-muted">{o.l}</p></div>
+          ))}
+        </div>
+        )}
+          </div>
+        </div>
       </CardContent>
     </Card>
   )
@@ -690,7 +694,7 @@ function Insights({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
           <CardDescription>{t.insDesc}</CardDescription>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((it) => (
           <div key={it.t} className="flex gap-3 rounded-xl p-2 transition-colors hover:bg-soft">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-cons-soft text-cons [&_svg]:size-4">{it.icon}</span>
