@@ -286,13 +286,17 @@ function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: 
   const { t, f } = useI18n()
   const [range, setRange] = useState<Range>('tudo')
   const [src, setSrc] = useState<Source>('reg')
-  const all = useMemo(() => series(ds.readings, src), [ds, src])
-  const pts = useMemo(() => {
+  const cut = (all: ReturnType<typeof series>) => {
     if (range === 'tudo' || !all.length) return all
     const end = all[all.length - 1].t; const from = end - +range * DAY
     return all.filter((p) => p.t > from)
-  }, [all, range])
-  const a = useMemo(() => analyse(pts, ds.intervalMin, prices), [pts, ds.intervalMin, prices])
+  }
+  const pts = useMemo(() => cut(series(ds.readings, src)), [ds, src, range]) // eslint-disable-line
+  // Money always comes from the meter registers (what the bill uses), whatever the chosen source.
+  const ptsReg = useMemo(() => src === 'reg' ? pts : cut(series(ds.readings, 'reg')), [ds, src, range, pts]) // eslint-disable-line
+  const aView = useMemo(() => analyse(pts, ds.intervalMin, prices), [pts, ds.intervalMin, prices])
+  const aReg = useMemo(() => ptsReg === pts ? aView : analyse(ptsReg, ds.intervalMin, prices), [ptsReg, pts, aView, ds.intervalMin, prices])
+  const a: Analysis = useMemo(() => ({ ...aView, costs: aReg.costs, cost: aReg.cost, costPerDay: aReg.costPerDay, revenue: aReg.revenue, phantomYearKWh: aReg.phantomYearKWh, phantomYearCost: aReg.phantomYearCost, baseKW: aReg.baseKW }), [aView, aReg])
   const v = f.nf(1).format(a.perDay)
 
   return (
@@ -324,7 +328,7 @@ function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: 
         <Heatmap a={a} />
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Tariffs a={a} prices={prices} setPrices={setPrices} hasInj={ds.hasInjection} />
+        <Tariffs a={aReg} prices={prices} setPrices={setPrices} hasInj={ds.hasInjection} />
         <Insights a={a} hasInj={ds.hasInjection} />
       </div>
       <TopDays a={a} />
