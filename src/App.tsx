@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis, ResponsiveContainer, Area, AreaChart } from 'recharts'
-import { Upload, FileSpreadsheet, Sparkles, Sun, Zap, Moon, Gauge, Plug, House, ShieldCheck, FolderOpen, ExternalLink, TrendingUp, Car, CalendarDays } from 'lucide-react'
+import { Upload, FileSpreadsheet, Sparkles, Sun, Zap, Moon, Gauge, Plug, House, ShieldCheck, FolderOpen, ExternalLink, ChevronRight, TrendingUp, Car, CalendarDays } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Segmented } from '@/components/ui/toggle-group'
@@ -523,10 +523,11 @@ function Heatmap({ a }: { a: Analysis }) {
 
 function PriceInput({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (v: number) => void }) {
   return (
-    <label htmlFor={id} className="flex flex-col gap-1 text-sm text-muted">
-      {label}
-      <span className="flex h-11 items-center rounded-xl border border-line bg-card px-3 focus-within:ring-2 focus-within:ring-cons">
-        <input id={id} type="number" inputMode="decimal" step="0.001" min="0" value={value} onChange={(e) => onChange(Math.max(0, +e.target.value || 0))} className="w-full bg-transparent text-base text-ink outline-none num" />
+    <label htmlFor={id} className="flex min-w-0 flex-col gap-1 text-sm text-muted">
+      <span className="truncate">
+      {label}</span>
+      <span className="flex h-10 items-center gap-1 rounded-lg border border-line bg-card px-3 focus-within:ring-2 focus-within:ring-cons">
+        <input id={id} type="number" inputMode="decimal" step="0.001" min="0" value={value} onChange={(e) => onChange(Math.max(0, +e.target.value || 0))} className="w-full min-w-0 bg-transparent text-base text-ink outline-none num" />
         <span className="whitespace-nowrap text-xs">€/kWh</span>
       </span>
     </label>
@@ -608,17 +609,27 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
         <p className="mt-3 text-[15px]">
           {best.k === tar ? t.bestAlready : t.cheaperBy(tariffName(t, best.k), f.eur(yr(a.costs[tar] - best.v)))}
         </p>
-        <details className="mt-4 rounded-xl bg-soft p-4">
-          <summary className="cursor-pointer text-sm font-medium">{t.adjust}</summary>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <PriceInput id="p-simples" label={t.pSimple} value={prices.simples} onChange={(v) => set({ simples: v })} />
-            <PriceInput id="p-fora" label={t.pPeak} value={prices.fora} onChange={(v) => set({ fora: v })} />
-            <PriceInput id="p-vazio" label={t.pOff} value={prices.vazio} onChange={(v) => set({ vazio: v })} />
-            <PriceInput id="p-trip" label={t.pTriP} value={prices.triP} onChange={(v) => set({ triP: v })} />
-            <PriceInput id="p-tric" label={t.pTriC} value={prices.triC} onChange={(v) => set({ triC: v })} />
-            <PriceInput id="p-triv" label={t.pTriV} value={prices.triV} onChange={(v) => set({ triV: v })} />
+        <details className="group mt-4 rounded-xl bg-soft">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl p-4 text-sm font-medium select-none outline-none focus-visible:ring-2 focus-visible:ring-cons [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 text-muted transition-transform group-open:rotate-90" aria-hidden />{t.adjust}
+          </summary>
+          <div className="grid gap-4 px-4 pb-4">
+            {([
+              ['simples', [['p-simples', t.price, 'simples']]],
+              ['bi', [['p-fora', t.fora, 'fora'], ['p-vazio', t.vazio, 'vazio']]],
+              ['tri', [['p-trip', t.ponta, 'triP'], ['p-tric', t.cheias, 'triC'], ['p-triv', t.vazio, 'triV']]],
+            ] as [Tariff, [string, string, keyof Prices][]][]).map(([k, fields]) => (
+              <fieldset key={k} className={cn('rounded-xl border p-3', k === tar ? 'border-ink' : 'border-line')}>
+                <legend className="flex items-center gap-2 px-1 text-sm font-medium">{tariffName(t, k)}
+                  {k === tar && <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">{t.current}</span>}
+                </legend>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {fields.map(([id, label, key]) => <PriceInput key={id} id={id} label={label} value={prices[key] as number} onChange={(v) => set({ [key]: v })} />)}
+                </div>
+              </fieldset>
+            ))}
+            <p className="text-xs text-muted">{t.priceNote}</p>
           </div>
-          <p className="mt-3 text-xs text-muted">{t.priceNote}</p>
         </details>
       </CardContent>
     </Card>
