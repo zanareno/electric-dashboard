@@ -29,6 +29,7 @@ Everything runs in your browser. Your file is never uploaded anywhere.
 - **A typical day**: average power per hour, with weekdays and weekends shown separately.
 - **Heat map** of average power by weekday and hour.
 - **Your tariff: flat, two-period or three-period** (*simples, bi-horário, tri-horário*): pick yours and every projection follows it: monthly and yearly cost, daily bars split by period, off-peak and peak bands on the typical day, and the yearly cost of the always-on load. A comparison shows how much each of the three would cost per year. Under *Set the prices from your contract* you only see the fields for your tariff; the other tariffs' prices are tucked away and used only for the comparison.
+- **Estimated bill with contracted power and VAT**: choose your contracted power and its daily price, tick *large family* if it applies, and see energy, power, VAT and the total for the period, per month and per year. The projection and the tariff comparison use this total.
 - **Selling your surplus: gross and net**: if you have solar and sell what you export, enter your sale price (€/kWh) and your IRS rate in the tariff card. The app shows the gross sale, the income tax on it, the net sale, the cost of grid energy and the net result, for the period, per month and per year, and uses the net figure in the projection and the tariff comparison.
   - **How the tax is estimated (Portugal):** surplus sales are Category B income. Up to €1,000 a year is excluded from IRS (CIRS art. 12(11), installations up to 1 MW). Above that, under the simplified regime, 15% of the excess is taxed at your marginal rate. As a rule there is no VAT (CIVA art. 53) and no social security if it is your only activity. Sales are projected over a year to check the €1,000 limit. This is an estimate, not tax advice.
 - **Meter vs. net balance**: *Meter (billing)* uses the separate import and export registers, which is what you are billed on. *Net balance* uses the value measured at the installation, consumption minus injection for each 15 minutes.
@@ -68,7 +69,7 @@ Values use a decimal comma and `-` for zero. Energy is computed as `kW × 0.25 h
 
 - **Base load**: for each night, the lowest hourly consumption between 00:00 and 06:00 (when there is no sun); the median across nights.
 - **Tariff periods** (*ciclo diário*): off-peak 22:00–08:00; peak 09:00–10:30 and 18:00–20:30 in winter time, 10:30–13:00 and 19:30–21:00 in summer time; mid-peak the rest.
-- **Costs** use energy prices only (no VAT, fees or power charge). The defaults are examples: enter the prices on your bill.
+- **Costs** form an estimated bill: energy + contracted power (kVA and €/day) + VAT. VAT (mainland Portugal): with power up to 6.9 kVA, the first 200 kWh of every 30 days pay 6% (300 kWh for large families) and the rest 23%; the power term pays 6% up to 3.45 kVA and 23% above (simplified: on the bill the reduced rate applies only to the fixed part of the access tariff). Not included: audiovisual contribution, excise duty (IEC) and the DGEG fee. The default prices are examples: enter the ones on your bill.
 
 ## Privacy
 

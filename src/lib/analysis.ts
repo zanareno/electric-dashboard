@@ -3,8 +3,8 @@ import type { Reading } from './parse'
 export type Source = 'reg' | 'ic'
 export type Tariff = 'simples' | 'bi' | 'tri'
 /** €/kWh, energy only. `fora`/`vazio` are the two-period prices; `triP`/`triC`/`triV` the three-period ones. */
-export type Prices = { tariff: Tariff; simples: number; fora: number; vazio: number; triP: number; triC: number; triV: number; venda: number; irs: number }
-export const DEFAULT_PRICES: Prices = { tariff: 'simples', simples: 0.165, fora: 0.205, vazio: 0.105, triP: 0.255, triC: 0.19, triV: 0.105, venda: 0.05, irs: 0.25 }
+export type Prices = { tariff: Tariff; simples: number; fora: number; vazio: number; triP: number; triC: number; triV: number; venda: number; irs: number; kva: number; potDia: number; familia: boolean }
+export const DEFAULT_PRICES: Prices = { tariff: 'simples', simples: 0.165, fora: 0.205, vazio: 0.105, triP: 0.255, triC: 0.19, triV: 0.105, venda: 0.05, irs: 0.25, kva: 6.9, potDia: 0.33, familia: false }
 
 const DAY = 86400000
 export const dayKey = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
@@ -123,4 +123,21 @@ export function saleTax(revenue: number, nDays: number, rate: number) {
   const yearSale = (revenue / nDays) * 365
   const yearTax = Math.max(0, yearSale - SALE_EXEMPT) * SALE_COEF * rate
   return { tax: (yearTax * nDays) / 365, yearSale, yearTax }
+}
+
+/** Estimated bill (mainland PT, 2026): energy + contracted power + VAT.
+ *  VAT: 6% on the first 200 kWh per 30 days (300 for large families) when power ≤ 6.9 kVA, 23% on the rest;
+ *  power term at 6% up to 3.45 kVA (simplified: whole term), 23% above. */
+export const KVA = [1.15, 2.3, 3.45, 4.6, 5.75, 6.9, 10.35, 13.8, 17.25, 20.7]
+export function bill(a: { cons: number; nDays: number; costs: Record<Tariff, number> }, p: Prices, tariff: Tariff = p.tariff) {
+  const energy = a.costs[tariff]
+  const kva = p.kva ?? DEFAULT_PRICES.kva
+  const power = (p.potDia ?? DEFAULT_PRICES.potDia) * a.nDays
+  const limit = ((p.familia ? 300 : 200) * a.nDays) / 30
+  const reducedKWh = kva <= 6.9 ? Math.min(a.cons, limit) : 0
+  const avg = a.cons ? energy / a.cons : 0
+  const vatEnergy = reducedKWh * avg * 0.06 + (a.cons - reducedKWh) * avg * 0.23
+  const vatPower = power * (kva <= 3.45 ? 0.06 : 0.23)
+  const vat = vatEnergy + vatPower
+  return { energy, power, vat, vatEnergy, vatPower, reducedKWh, total: energy + power + vat }
 }

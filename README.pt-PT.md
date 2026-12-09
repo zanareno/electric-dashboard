@@ -29,6 +29,7 @@ Tudo corre no teu navegador. O ficheiro nunca é enviado para lado nenhum.
 - **Um dia típico**: potência média por hora, com dias úteis e fim de semana em separado.
 - **Mapa de calor** da potência média por dia da semana e hora.
 - **O teu tarifário: simples, bi-horário ou tri-horário**: escolhes o teu e todas as projeções o seguem: custo por mês e por ano, barras diárias divididas por período, faixas de vazio e ponta no dia típico e custo anual do consumo fantasma. Uma comparação mostra quanto custaria cada um dos três por ano. Em *Ajustar preços ao teu contrato* só aparecem os campos do teu tarifário; os preços dos outros ficam recolhidos e servem só para a comparação.
+- **Fatura estimada com potência contratada e IVA**: escolhes a potência contratada e o preço por dia, marcas *família numerosa* se for o caso, e vês energia, potência, IVA e total no período, por mês e por ano. A projeção e a comparação de tarifários usam este total.
 - **Venda do excedente: bruto e líquido**: se tens painéis e vendes o que injetas, põe o preço de venda (€/kWh) e a tua taxa de IRS no cartão do tarifário. A app mostra a venda bruta, o IRS sobre ela, a venda líquida, o custo da energia da rede e o resultado líquido, no período, por mês e por ano, e usa o valor líquido na projeção e na comparação de tarifários.
   - **Como é estimado o imposto:** a venda do excedente é rendimento da categoria B. Até 1000 € por ano estão excluídos de IRS (art. 12.º, n.º 11 do CIRS, instalações até 1 MW). Acima disso, no regime simplificado, 15% do excesso é tributado à tua taxa marginal. Em regra não há IVA (art. 53.º do CIVA) nem Segurança Social, se for a tua única atividade. A venda é projetada para um ano para verificar o limite dos 1000 €. É uma estimativa, não aconselhamento fiscal.
 - **Contador ou saldo líquido**: *Contador (faturação)* usa os registos separados de consumo e injeção, que são os que contam para a fatura. *Saldo líquido* usa o valor medido na instalação, consumo menos injeção em cada 15 minutos. Os custos usam sempre os valores do contador.
@@ -66,7 +67,7 @@ Os valores usam vírgula decimal e `-` para zero. A energia é `kW × 0,25 h`. O
 
 - **Consumo de base**: em cada noite, o consumo horário mais baixo entre as 0h e as 6h (sem sol); depois a mediana de todas as noites.
 - **Períodos** (ciclo diário): vazio 22h–8h; ponta 9h–10h30 e 18h–20h30 na hora de inverno, 10h30–13h e 19h30–21h na hora de verão; cheias o resto.
-- **Custos**: só energia (sem IVA, taxas nem termo de potência). Os preços por omissão são exemplos: põe os da tua fatura.
+- **Custos**: fatura estimada com energia + potência contratada (kVA e €/dia) + IVA. IVA (continente): com potência até 6,9 kVA, os primeiros 200 kWh de cada 30 dias pagam 6% (300 kWh nas famílias numerosas) e o resto 23%; a potência paga 6% até 3,45 kVA e 23% acima (simplificação: na fatura a taxa reduzida aplica-se só à parte fixa da tarifa de acesso). Não inclui contribuição audiovisual, imposto especial de consumo (IEC) nem taxa da DGEG. Os preços por omissão são exemplos: põe os da tua fatura.
 
 ## Privacidade
 

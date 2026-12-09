@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Segmented } from '@/components/ui/toggle-group'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { parseFile, type Dataset } from '@/lib/parse'
-import { analyse, bucket, series, period, saleTax, DAY, DEFAULT_PRICES, type Gran, type Prices, type Source, type Analysis, type Tariff } from '@/lib/analysis'
+import { analyse, bucket, series, period, saleTax, bill, KVA, DAY, DEFAULT_PRICES, type Gran, type Prices, type Source, type Analysis, type Tariff } from '@/lib/analysis'
 import { sampleDataset } from '@/lib/sample'
 import { DICTS, initialLang, storeLang, type Dict, type Lang } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -308,7 +308,7 @@ function Dashboard({ ds, prices, setPrices, err, info, onSample }: { ds: Dataset
         <h1 className="mt-1 max-w-[24ch] text-[clamp(30px,4.4vw,48px)] font-semibold leading-[1.05] tracking-tight [text-wrap:balance]">
           {ds.hasInjection ? t.titleGrid(v) : t.titlePlain(v)}{ds.hasInjection && a.inj > a.cons ? t.titleSun : ''}.
         </h1>
-        <p className="mt-3 max-w-[70ch] text-[17px] text-muted">{t.projection(tariffName(t, prices.tariff), f.eur(a.costPerDay * 30.44), f.eur(a.costPerDay * 365))}{ds.hasInjection && prices.venda > 0 && (() => { const n = a.cost - a.revenue + saleTax(a.revenue, a.nDays, prices.irs).tax; return t.projNet(f.eur(n / a.nDays * 30.44), f.eur(n / a.nDays * 365)) })()}</p>
+        <p className="mt-3 max-w-[70ch] text-[17px] text-muted">{(() => { const b = bill(a, prices).total; const n = b - a.revenue + saleTax(a.revenue, a.nDays, prices.irs).tax; return <>{t.projection(tariffName(t, prices.tariff), f.eur(b / a.nDays * 30.44), f.eur(b / a.nDays * 365))}{ds.hasInjection && prices.venda > 0 && t.projNet(f.eur(n / a.nDays * 30.44), f.eur(n / a.nDays * 365))}</> })()}</p>
         {ds.fileName === SAMPLE && <p className="mt-2 text-sm text-muted">{t.sampleNote}</p>}
       </section>
 
@@ -545,7 +545,8 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
       ? [{ k: 'vazio', l: t.vazio, d: t.vazioD, v: a.per.vazio, c: PC.vazio }, { k: 'fora', l: t.fora, d: t.foraD, v: a.per.cheias + a.per.ponta, c: PC.fora }]
       : [{ k: 'vazio', l: t.vazio, d: t.vazioD, v: a.per.vazio, c: PC.vazio }, { k: 'cheias', l: t.cheias, d: t.cheiasD, v: a.per.cheias, c: PC.cheias }, { k: 'ponta', l: t.ponta, d: t.pontaD, v: a.per.ponta, c: PC.ponta }]
   const yr = (v: number) => (v / a.nDays) * 365
-  const all = (['simples', 'bi', 'tri'] as const).map((k) => ({ k, v: a.costs[k] }))
+  const all = (['simples', 'bi', 'tri'] as const).map((k) => ({ k, v: bill(a, prices, k).total }))
+  const b = bill(a, prices)
   const best = all.reduce((x, y) => (y.v < x.v ? y : x))
   const set = (patch: Partial<Prices>) => setPrices({ ...prices, ...patch })
   const tx = saleTax(a.revenue, a.nDays, prices.irs ?? 0)
@@ -587,7 +588,7 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
           ))}
         </div>
         <p className="mt-3 text-[15px]">
-          {best.k === tar ? t.bestAlready : t.cheaperBy(tariffName(t, best.k), f.eur(yr(a.costs[tar] - best.v)))}
+          {best.k === tar ? t.bestAlready : t.cheaperBy(tariffName(t, best.k), f.eur(yr(b.total - best.v)))}
         </p>
         <details className="group mt-4 rounded-xl bg-soft">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl p-4 text-sm font-medium select-none outline-none focus-visible:ring-2 focus-visible:ring-cons [&::-webkit-details-marker]:hidden">
@@ -624,8 +625,45 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
           </div>
         </details>
           </div>
-          <div>
-        {hasInj ? (
+          <div className="grid gap-5">
+          <div className="rounded-xl bg-soft p-4">
+            <p className="text-sm font-medium">{t.billTitle}</p>
+            <p className="mt-1 text-xs text-muted">{t.billDesc}</p>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-[460px]">
+              <label htmlFor="p-kva" className="flex min-w-0 flex-col gap-1 text-sm text-muted">
+                <span className="truncate">{t.kva}</span>
+                <select id="p-kva" value={prices.kva ?? 6.9} onChange={(e) => set({ kva: +e.target.value })} className="h-10 rounded-lg border border-line bg-card px-3 text-base text-ink outline-none focus:ring-2 focus:ring-cons num">
+                  {KVA.map((k) => <option key={k} value={k}>{k.toLocaleString(t.locale)} kVA</option>)}
+                </select>
+              </label>
+              <PriceInput id="p-pot" label={t.potDia} value={prices.potDia ?? 0.33} unit={t.locale === 'pt-PT' ? '€/dia' : '€/day'} step="0.001" onChange={(v) => set({ potDia: v })} />
+            </div>
+            <label className="mt-3 flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={!!prices.familia} onChange={(e) => set({ familia: e.target.checked })} className="size-4 accent-[var(--cons)]" />{t.familia}</label>
+            <table className="mt-4 w-full text-[13px] sm:text-sm num">
+              <thead><tr className="text-xs text-muted"><th className="text-left font-normal" /><th className="pl-2 text-right font-normal">{t.thisPeriod}</th><th className="pl-2 text-right font-normal">{t.perMonth}</th><th className="pl-2 text-right font-normal">{t.perYear}</th></tr></thead>
+              <tbody>
+                {[
+                  { l: `${t.energy} (${tariffName(t, tar)})`, v: b.energy, c: '' },
+                  { l: t.power, v: b.power, c: '' },
+                  { l: t.vat, v: b.vat, c: 'text-muted' },
+                  { l: t.total, v: b.total, c: 'border-t border-line font-semibold text-[15px]' },
+                ].map((r, k) => (
+                  <tr key={k} className={r.c}>
+                    <td className="py-1.5 pr-2 text-left">{r.l}</td>
+                    {[r.v, (r.v / a.nDays) * 30.44, (r.v / a.nDays) * 365].map((x, i) => <td key={i} className="py-1.5 pl-2 text-right whitespace-nowrap">{f.eur(x)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-sm text-muted">{t.vatLine(f.kwh(b.reducedKWh, 0))}</p>
+            <details className="group/v mt-2">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm text-muted select-none outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-cons rounded [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-3.5 transition-transform group-open/v:rotate-90" aria-hidden />{t.vatHow}
+              </summary>
+              <p className="mt-2 text-xs leading-relaxed text-muted">{t.vatText}</p>
+            </details>
+          </div>
+        {hasInj && (
           <div className="rounded-xl bg-soft p-4">
             <p className="text-sm font-medium">{t.sellTitle}</p>
             <p className="mt-1 text-xs text-muted">{t.sellDesc}</p>
@@ -641,9 +679,9 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
                   { l: t.saleTax, v: -tx.tax, c: 'text-muted' },
                   { l: t.saleNet, v: saleNet, c: 'border-t border-line font-medium' },
                   { l: '', v: NaN, c: 'h-3' },
-                  { l: t.gridCost, v: a.cost, c: '' },
+                  { l: t.billGrid, v: b.total, c: '' },
                   { l: t.saleNet, v: -saleNet, c: 'text-muted' },
-                  { l: t.result, v: a.cost - saleNet, c: 'border-t border-line font-semibold text-[15px]' },
+                  { l: t.result, v: b.total - saleNet, c: 'border-t border-line font-semibold text-[15px]' },
                 ].map((r, k) => (
                   <tr key={k} className={r.c}>
                     <td className="py-1.5 pr-2 text-left">{r.l}</td>
@@ -653,7 +691,7 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
               </tbody>
             </table>
             <p className="mt-3 text-[15px]">{tx.yearSale <= 1000 ? t.taxUnder(f.eur(tx.yearSale)) : t.taxOver(f.eur(tx.yearSale), f.eur(tx.yearSale - 1000), f.eur(tx.yearTax))}</p>
-            {a.cost - saleNet < 0 && <p className="mt-2 text-xs text-muted">{t.netGain}</p>}
+            {b.total - saleNet < 0 && <p className="mt-2 text-xs text-muted">{t.netGain}</p>}
             <details className="group/x mt-3">
               <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm text-muted select-none outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-cons rounded [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-3.5 transition-transform group-open/x:rotate-90" aria-hidden />{t.taxHow}
@@ -661,12 +699,6 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
               <p className="mt-2 text-xs leading-relaxed text-muted">{t.taxText}</p>
             </details>
           </div>
-        ) : (
-        <div className="grid grid-cols-3 gap-2 rounded-xl bg-soft p-4 text-center">
-          {[{ l: t.thisPeriod, v: a.cost }, { l: t.perMonth, v: a.costPerDay * 30.44 }, { l: t.perYear, v: a.costPerDay * 365 }].map((o) => (
-            <div key={o.l}><p className="text-[clamp(18px,2vw,24px)] font-semibold num whitespace-nowrap">{f.eur(o.v)}</p><p className="text-xs text-muted">{o.l}</p></div>
-          ))}
-        </div>
         )}
           </div>
         </div>
