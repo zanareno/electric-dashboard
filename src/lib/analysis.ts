@@ -3,8 +3,8 @@ import type { Reading } from './parse'
 export type Source = 'reg' | 'ic'
 export type Tariff = 'simples' | 'bi' | 'tri'
 /** €/kWh, energy only. `fora`/`vazio` are the two-period prices; `triP`/`triC`/`triV` the three-period ones. */
-export type Prices = { tariff: Tariff; simples: number; fora: number; vazio: number; triP: number; triC: number; triV: number; venda: number }
-export const DEFAULT_PRICES: Prices = { tariff: 'simples', simples: 0.165, fora: 0.205, vazio: 0.105, triP: 0.255, triC: 0.19, triV: 0.105, venda: 0.05 }
+export type Prices = { tariff: Tariff; simples: number; fora: number; vazio: number; triP: number; triC: number; triV: number; venda: number; irs: number }
+export const DEFAULT_PRICES: Prices = { tariff: 'simples', simples: 0.165, fora: 0.205, vazio: 0.105, triP: 0.255, triC: 0.19, triV: 0.105, venda: 0.05, irs: 0.25 }
 
 const DAY = 86400000
 export const dayKey = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
@@ -113,3 +113,14 @@ export function analyse(pts: Pt[], intervalMin: number, prices: Prices) {
 }
 export type Analysis = ReturnType<typeof analyse>
 export { DAY }
+
+/** IRS on surplus sales (PT): Category B; up to 1000 €/year excluded (CIRS art. 12.º n.º 11);
+ *  above that, simplified regime taxes 15% of the excess at the marginal rate. Returns the tax for the period. */
+export const SALE_EXEMPT = 1000
+export const SALE_COEF = 0.15
+export function saleTax(revenue: number, nDays: number, rate: number) {
+  if (!nDays) return { tax: 0, yearSale: 0, yearTax: 0 }
+  const yearSale = (revenue / nDays) * 365
+  const yearTax = Math.max(0, yearSale - SALE_EXEMPT) * SALE_COEF * rate
+  return { tax: (yearTax * nDays) / 365, yearSale, yearTax }
+}
