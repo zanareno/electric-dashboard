@@ -28,7 +28,8 @@ Everything runs in your browser. Your file is never uploaded anywhere.
 - **Trend chart** by day, week or month, with grid consumption above the axis and export below it.
 - **A typical day**: average power per hour, with weekdays and weekends shown separately.
 - **Heat map** of average power by weekday and hour.
-- **Flat vs. two-period tariff**: how your use splits into off-peak, mid-peak and peak (Portuguese *ciclo diário*), with editable prices to see which tariff is cheaper for you.
+- **Your tariff: flat, two-period or three-period** (*simples, bi-horário, tri-horário*): pick yours and every projection follows it: monthly and yearly cost, daily bars split by period, off-peak and peak bands on the typical day, and the yearly cost of the always-on load. A comparison shows how much each of the three would cost per year, with editable prices.
+- **Meter vs. net balance**: *Meter (billing)* uses the separate import and export registers, which is what you are billed on. *Net balance* uses the value measured at the installation, consumption minus injection for each 15 minutes.
 - **Fun facts**: phantom load and its yearly cost, hungriest hour, weekday vs. weekend, record day, how much of your export happens around midday.
 - **Heaviest days** ranking.
 - **Portuguese and English** interface (PT / EN switch at the top).

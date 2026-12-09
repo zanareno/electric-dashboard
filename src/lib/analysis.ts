@@ -1,8 +1,10 @@
 import type { Reading } from './parse'
 
 export type Source = 'reg' | 'ic'
-export type Prices = { simples: number; fora: number; vazio: number; venda: number }
-export const DEFAULT_PRICES: Prices = { simples: 0.165, fora: 0.205, vazio: 0.105, venda: 0.05 }
+export type Tariff = 'simples' | 'bi' | 'tri'
+/** €/kWh, energy only. `fora`/`vazio` are the two-period prices; `triP`/`triC`/`triV` the three-period ones. */
+export type Prices = { tariff: Tariff; simples: number; fora: number; vazio: number; triP: number; triC: number; triV: number; venda: number }
+export const DEFAULT_PRICES: Prices = { tariff: 'simples', simples: 0.165, fora: 0.205, vazio: 0.105, triP: 0.255, triC: 0.19, triV: 0.105, venda: 0.05 }
 
 const DAY = 86400000
 export const dayKey = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
@@ -20,6 +22,14 @@ export function period(t: number): Period {
   return p.some(([a, b]) => m >= a && m < b) ? 'ponta' : 'cheias'
 }
 
+/** Price of one kWh at time t under a tariff. */
+export function priceAt(t: number, p: Prices, tariff: Tariff = p.tariff): number {
+  if (tariff === 'simples') return p.simples
+  const per = period(t)
+  if (tariff === 'bi') return per === 'vazio' ? p.vazio : p.fora
+  return per === 'vazio' ? p.triV : per === 'ponta' ? p.triP : p.triC
+}
+
 export function series(rs: Reading[], src: Source) {
   return rs.map((r) => ({ t: r.t, c: src === 'ic' && r.consNet != null ? r.consNet : r.cons, i: src === 'ic' && r.injNet != null ? r.injNet : r.inj }))
 }
@@ -28,9 +38,12 @@ export type Pt = ReturnType<typeof series>[number]
 export type Gran = 'dia' | 'semana' | 'mes'
 export function bucket(pts: Pt[], g: Gran) {
   const k = g === 'dia' ? dayKey : g === 'semana' ? weekKey : monthKey
-  const m = new Map<number, { t: number; c: number; i: number; n: number }>()
-  for (const p of pts) { const key = k(p.t); const b = m.get(key) || { t: key, c: 0, i: 0, n: 0 }; b.c += p.c; b.i += p.i; b.n++; m.set(key, b) }
-  return [...m.values()].sort((a, b) => a.t - b.t).map((b) => ({ t: b.t, cons: b.c, inj: -b.i, injAbs: b.i }))
+  const m = new Map<number, { t: number; c: number; i: number; vazio: number; cheias: number; ponta: number }>()
+  for (const p of pts) {
+    const key = k(p.t); const b = m.get(key) || { t: key, c: 0, i: 0, vazio: 0, cheias: 0, ponta: 0 }
+    b.c += p.c; b.i += p.i; b[period(p.t)] += p.c; m.set(key, b)
+  }
+  return [...m.values()].sort((a, b) => a.t - b.t).map((b) => ({ t: b.t, cons: b.c, inj: -b.i, injAbs: b.i, vazio: b.vazio, cheias: b.cheias, ponta: b.ponta, fora: b.cheias + b.ponta }))
 }
 
 export function analyse(pts: Pt[], intervalMin: number, prices: Prices) {
@@ -76,8 +89,16 @@ export function analyse(pts: Pt[], intervalMin: number, prices: Prices) {
   const busiestHour = profile.reduce((a, b) => (b.allC > a.allC ? b : a), profile[0])
   const sunInj = pts.filter((p) => { const hr = new Date(p.t).getHours(); return hr >= 11 && hr < 17 }).reduce((s, p) => s + p.i, 0)
 
-  const costSimples = cons * prices.simples
-  const costBi = per.vazio * prices.vazio + (per.cheias + per.ponta) * prices.fora
+  const costs = {
+    simples: cons * prices.simples,
+    bi: per.vazio * prices.vazio + (per.cheias + per.ponta) * prices.fora,
+    tri: per.vazio * prices.triV + per.cheias * prices.triC + per.ponta * prices.triP,
+  }
+  const cost = costs[prices.tariff]
+  // phantom load priced hour by hour over one reference day of the last date
+  const ref = pts.length ? dayKey(pts[pts.length - 1].t) : dayKey(Date.now())
+  let phantomDay = 0
+  for (let hh = 0; hh < 24; hh++) phantomDay += baseKW * priceAt(ref + hh * 3600000 + 1800000, prices)
   return {
     days, nDays, cons, inj, perDay: cons / nDays, injPerDay: inj / nDays,
     peakKW: peak ? peak.c / h : 0, peakT: peak?.t ?? 0,
@@ -85,8 +106,8 @@ export function analyse(pts: Pt[], intervalMin: number, prices: Prices) {
     avgWeekday: avg(wkd), avgWeekend: avg(wke),
     top: sorted.slice(0, 5), low: sorted[sorted.length - 1],
     busiestHour: busiestHour.hr, sunShare: inj ? sunInj / inj : 0,
-    costSimples, costBi, revenue: inj * prices.venda,
-    phantomYearKWh: baseKW * 8760,
+    costs, cost, costPerDay: cost / nDays, revenue: inj * prices.venda,
+    phantomYearKWh: baseKW * 8760, phantomYearCost: phantomDay * 365,
     from: pts[0]?.t ?? 0, to: pts[pts.length - 1]?.t ?? 0,
   }
 }

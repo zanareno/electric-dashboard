@@ -28,7 +28,8 @@ Tudo corre no teu navegador. O ficheiro nunca é enviado para lado nenhum.
 - **Evolução** por dia, semana ou mês, com o consumo da rede para cima e a injeção para baixo.
 - **Um dia típico**: potência média por hora, com dias úteis e fim de semana em separado.
 - **Mapa de calor** da potência média por dia da semana e hora.
-- **Simples ou bi-horário**: repartição por vazio, cheias e ponta (ciclo diário), com preços editáveis para ver qual a tarifa mais barata.
+- **O teu tarifário: simples, bi-horário ou tri-horário**: escolhes o teu e todas as projeções o seguem: custo por mês e por ano, barras diárias divididas por período, faixas de vazio e ponta no dia típico e custo anual do consumo fantasma. Uma comparação mostra quanto custaria cada um dos três por ano, com preços editáveis.
+- **Contador ou saldo líquido**: *Contador (faturação)* usa os registos separados de consumo e injeção, que são os que contam para a fatura. *Saldo líquido* usa o valor medido na instalação, consumo menos injeção em cada 15 minutos.
 - **Curiosidades**: consumo fantasma e o seu custo anual, hora mais gulosa, semana vs. fim de semana, dia recorde, quanto injetas por volta do meio-dia.
 - **Dias que mais pesaram**.
 - Interface em **português e inglês** (seletor PT / EN no topo).

@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis, ResponsiveContainer, Area, AreaChart } from 'recharts'
+import { Bar, BarChart, CartesianGrid, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis, ResponsiveContainer, Area, AreaChart } from 'recharts'
 import { Upload, FileSpreadsheet, Sparkles, Sun, Zap, Moon, Gauge, Plug, House, ShieldCheck, FolderOpen, ExternalLink, TrendingUp, Car, CalendarDays } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Segmented } from '@/components/ui/toggle-group'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { parseFile, type Dataset } from '@/lib/parse'
-import { analyse, bucket, series, DEFAULT_PRICES, DAY, type Gran, type Prices, type Source, type Analysis } from '@/lib/analysis'
+import { analyse, bucket, series, period, DAY, DEFAULT_PRICES, type Gran, type Prices, type Source, type Analysis, type Tariff } from '@/lib/analysis'
 import { sampleDataset } from '@/lib/sample'
 import { DICTS, initialLang, storeLang, type Dict, type Lang } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -304,18 +304,23 @@ function Dashboard({ ds, prices, setPrices, err, info }: { ds: Dataset; prices: 
         <h1 className="mt-1 max-w-[24ch] text-[clamp(30px,4.4vw,48px)] font-semibold leading-[1.05] tracking-tight [text-wrap:balance]">
           {ds.hasInjection ? t.titleGrid(v) : t.titlePlain(v)}{ds.hasInjection && a.inj > a.cons ? t.titleSun : ''}.
         </h1>
+        <p className="mt-3 max-w-[70ch] text-[17px] text-muted">{t.projection(tariffName(t, prices.tariff), f.eur(a.costPerDay * 30.44), f.eur(a.costPerDay * 365))}</p>
         {ds.fileName === SAMPLE && <p className="mt-2 text-sm text-muted">{t.sampleNote}</p>}
       </section>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <Segmented label={t.period} value={range} onChange={setRange} options={[{ value: 'tudo', label: t.all }, { value: '90', label: t.d90 }, { value: '30', label: t.d30 }, { value: '7', label: t.d7 }]} />
+        <span className="flex items-center gap-2 text-sm text-muted">{t.tariffLabel}
+          <Segmented label={t.tariffLabel} value={prices.tariff} onChange={(x) => setPrices({ ...prices, tariff: x })} options={[{ value: 'simples', label: t.tSimples }, { value: 'bi', label: t.tBi }, { value: 'tri', label: t.tTri }]} />
+        </span>
         {ds.hasNet && <Segmented label={t.source} value={src} onChange={setSrc} options={[{ value: 'reg', label: t.registered }, { value: 'ic', label: t.measured }]} />}
       </div>
+      {ds.hasNet && <p className="mt-2 max-w-[80ch] text-sm text-muted">{src === 'reg' ? t.srcHintReg : t.srcHintIc}</p>}
 
       <Kpis a={a} ds={ds} />
-      <Evolution pts={pts} hasInj={ds.hasInjection} />
+      <Evolution pts={pts} hasInj={ds.hasInjection} tariff={prices.tariff} />
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <Profile a={a} hasInj={ds.hasInjection} />
+        <Profile a={a} hasInj={ds.hasInjection} tariff={prices.tariff} />
         <Heatmap a={a} />
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -379,7 +384,12 @@ function Legend({ items }: { items: { c: string; l: string }[] }) {
 
 const axis = { stroke: 'var(--muted)', fontSize: 12, tickLine: false, axisLine: false } as const
 
-function Evolution({ pts, hasInj }: { pts: ReturnType<typeof series>; hasInj: boolean }) {
+const PC = { vazio: 'color-mix(in oklab, var(--ink) 55%, var(--soft))', cheias: 'color-mix(in oklab, var(--cons) 50%, var(--soft))', ponta: 'var(--cons)', fora: 'var(--cons)' }
+const tariffName = (t: Dict, x: Tariff) => (x === 'simples' ? t.tSimples : x === 'bi' ? t.tBi : t.tTri)
+/** The period keys a tariff splits consumption into, in stacking order (bottom first). */
+const periodsOf = (x: Tariff) => (x === 'bi' ? (['vazio', 'fora'] as const) : x === 'tri' ? (['vazio', 'cheias', 'ponta'] as const) : ([] as const))
+
+function Evolution({ pts, hasInj, tariff }: { pts: ReturnType<typeof series>; hasInj: boolean; tariff: Tariff }) {
   const { t, f } = useI18n()
   const [g, setG] = useState<Gran>('dia')
   const data = useMemo(() => bucket(pts, g), [pts, g])
@@ -395,7 +405,10 @@ function Evolution({ pts, hasInj }: { pts: ReturnType<typeof series>; hasInj: bo
         <Segmented label={t.groupBy} value={g} onChange={setG} options={[{ value: 'dia', label: t.day }, { value: 'semana', label: t.week }, { value: 'mes', label: t.month }]} />
       </CardHeader>
       <CardContent>
-        {hasInj && <Legend items={[{ c: 'var(--cons)', l: t.lGrid }, { c: 'var(--inj)', l: t.lInj }]} />}
+        <Legend items={[
+          ...(tariff === 'simples' ? [{ c: 'var(--cons)', l: t.lGrid }] : periodsOf(tariff).map((k) => ({ c: PC[k], l: k === 'fora' ? t.fora : t[k] }))),
+          ...(hasInj ? [{ c: 'var(--inj)', l: t.lInj }] : []),
+        ]} />
         <div className="mt-3 h-[300px] sm:h-[340px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} stackOffset="sign" barCategoryGap={data.length > 60 ? 1 : '18%'} margin={{ left: -12, right: 4, top: 6 }}>
@@ -404,7 +417,9 @@ function Evolution({ pts, hasInj }: { pts: ReturnType<typeof series>; hasInj: bo
               <YAxis {...axis} tickFormatter={(x) => f.nf(0).format(Math.abs(x))} width={48} />
               <ReferenceLine y={0} stroke="var(--muted)" />
               <Tooltip cursor={{ fill: 'var(--soft)' }} content={<Tip fmt={fmtL} />} />
-              <Bar dataKey="cons" name={t.sConsKwh} stackId="a" fill="var(--cons)" radius={[4, 4, 0, 0]} />
+              {tariff === 'simples'
+                ? <Bar dataKey="cons" name={t.sConsKwh} stackId="a" fill="var(--cons)" radius={[4, 4, 0, 0]} />
+                : periodsOf(tariff).map((k, i, arr) => <Bar key={k} dataKey={k} name={`${k === 'fora' ? t.fora : t[k]} (kWh)`} stackId="a" fill={PC[k]} radius={i === arr.length - 1 ? [4, 4, 0, 0] : 0} />)}
               {hasInj && <Bar dataKey="inj" name={t.sInjKwh} stackId="a" fill="var(--inj)" radius={[4, 4, 0, 0]} />}
             </BarChart>
           </ResponsiveContainer>
@@ -414,10 +429,13 @@ function Evolution({ pts, hasInj }: { pts: ReturnType<typeof series>; hasInj: bo
   )
 }
 
-function Profile({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
+function Profile({ a, hasInj, tariff }: { a: Analysis; hasInj: boolean; tariff: Tariff }) {
   const { t, f } = useI18n()
   const [k, setK] = useState<'all' | 'uteis' | 'fds'>('all')
   const data = a.profile.map((p) => ({ hr: p.hr, c: p[`${k}C` as const], i: p[`${k}I` as const] }))
+  // hours whose middle falls in ponta, on the last day of the data (season-aware)
+  const ref = new Date(a.to); ref.setHours(0, 0, 0, 0)
+  const peakHrs = Array.from({ length: 24 }, (_, h) => h).filter((h) => period(ref.getTime() + h * 3600000 + 1800000) === 'ponta')
   return (
     <Card>
       <CardHeader>
@@ -430,7 +448,11 @@ function Profile({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
         </Tabs>
       </CardHeader>
       <CardContent>
-        {hasInj && <Legend items={[{ c: 'var(--cons)', l: t.lGrid }, { c: 'var(--inj)', l: t.lInj }]} />}
+        <Legend items={[
+          { c: 'var(--cons)', l: t.lGrid }, ...(hasInj ? [{ c: 'var(--inj)', l: t.lInj }] : []),
+          ...(tariff !== 'simples' ? [{ c: 'color-mix(in oklab, var(--ink) 14%, var(--card))', l: t.bandOff }] : []),
+          ...(tariff === 'tri' ? [{ c: 'color-mix(in oklab, var(--cons) 22%, var(--card))', l: t.bandPeak }] : []),
+        ]} />
         <div className="mt-3 h-[260px]">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ left: -12, right: 4, top: 6 }}>
@@ -438,6 +460,9 @@ function Profile({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
                 <linearGradient id="gc" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--cons)" stopOpacity={0.35} /><stop offset="1" stopColor="var(--cons)" stopOpacity={0} /></linearGradient>
                 <linearGradient id="gi" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--inj)" stopOpacity={0.3} /><stop offset="1" stopColor="var(--inj)" stopOpacity={0} /></linearGradient>
               </defs>
+              {tariff !== 'simples' && <ReferenceArea x1={0} x2={7} fill="var(--ink)" fillOpacity={0.06} ifOverflow="extendDomain" />}
+              {tariff !== 'simples' && <ReferenceArea x1={22} x2={23} fill="var(--ink)" fillOpacity={0.06} />}
+              {tariff === 'tri' && peakHrs.map((h) => <ReferenceArea key={h} x1={h} x2={h} fill="var(--cons)" fillOpacity={0.1} />)}
               <CartesianGrid vertical={false} stroke="var(--line)" />
               <XAxis dataKey="hr" {...axis} tickFormatter={(h) => `${h}h`} interval={2} />
               <YAxis {...axis} width={48} tickFormatter={(x) => f.nf(1).format(x)} />
@@ -506,27 +531,30 @@ function PriceInput({ id, label, value, onChange }: { id: string; label: string;
 
 function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices; setPrices: (p: Prices) => void; hasInj: boolean }) {
   const { t, f } = useI18n()
+  const tar = prices.tariff
   const tot = a.cons || 1
-  const segs = [
-    { k: 'vazio', l: t.vazio, d: t.vazioD, v: a.per.vazio, c: 'var(--ink)' },
-    { k: 'cheias', l: t.cheias, d: t.cheiasD, v: a.per.cheias, c: 'color-mix(in oklab, var(--cons) 55%, var(--soft))' },
-    { k: 'ponta', l: t.ponta, d: t.pontaD, v: a.per.ponta, c: 'var(--cons)' },
-  ]
-  const best = a.costBi < a.costSimples ? 'bi' : 'simples'
-  const diff = Math.abs(a.costSimples - a.costBi)
+  const segs = tar === 'simples'
+    ? [{ k: 'total', l: t.tSimples, d: '24h', v: a.cons, c: 'var(--cons)' }]
+    : tar === 'bi'
+      ? [{ k: 'vazio', l: t.vazio, d: t.vazioD, v: a.per.vazio, c: PC.vazio }, { k: 'fora', l: t.fora, d: t.foraD, v: a.per.cheias + a.per.ponta, c: PC.fora }]
+      : [{ k: 'vazio', l: t.vazio, d: t.vazioD, v: a.per.vazio, c: PC.vazio }, { k: 'cheias', l: t.cheias, d: t.cheiasD, v: a.per.cheias, c: PC.cheias }, { k: 'ponta', l: t.ponta, d: t.pontaD, v: a.per.ponta, c: PC.ponta }]
+  const yr = (v: number) => (v / a.nDays) * 365
+  const all = (['simples', 'bi', 'tri'] as const).map((k) => ({ k, v: a.costs[k] }))
+  const best = all.reduce((x, y) => (y.v < x.v ? y : x))
+  const set = (patch: Partial<Prices>) => setPrices({ ...prices, ...patch })
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>{t.tarTitle}</CardTitle>
-          <CardDescription>{t.tarDesc}</CardDescription>
+          <CardTitle>{t.myTariff(tariffName(t, tar))}</CardTitle>
+          <CardDescription>{t.myTariffDesc}</CardDescription>
         </div>
       </CardHeader>
       <CardContent>
         <div className="flex h-9 gap-[2px] overflow-hidden rounded-lg">
           {segs.map((s) => <div key={s.k} style={{ width: `${(s.v / tot) * 100}%`, background: s.c }} title={`${s.l}: ${f.kwh(s.v)}`} />)}
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-3 text-sm">
+        <div className={cn('mt-3 grid gap-3 text-sm', segs.length === 3 ? 'grid-cols-3' : segs.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}>
           {segs.map((s) => (
             <div key={s.k}>
               <p className="flex items-center gap-1.5 font-medium"><i className="size-2.5 shrink-0 rounded-sm" style={{ background: s.c }} />{s.l}</p>
@@ -535,26 +563,39 @@ function Tariffs({ a, prices, setPrices, hasInj }: { a: Analysis; prices: Prices
             </div>
           ))}
         </div>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          {[{ k: 'simples', l: t.simple, v: a.costSimples }, { k: 'bi', l: t.dual, v: a.costBi }].map((o) => (
-            <div key={o.k} className={cn('rounded-xl border p-4', best === o.k ? 'border-ink bg-soft' : 'border-line')}>
-              <p className="flex items-center justify-between gap-2 text-sm text-muted">{o.l}{best === o.k && <span className="whitespace-nowrap rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">{t.cheapest}</span>}</p>
-              <p className="mt-1 text-2xl font-semibold num">{f.eur(o.v)}</p>
-              <p className="text-xs text-muted">{t.energyOnly}</p>
+
+        <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl bg-soft p-4 text-center">
+          {[{ l: t.thisPeriod, v: a.cost }, { l: t.perMonth, v: a.costPerDay * 30.44 }, { l: t.perYear, v: a.costPerDay * 365 }].map((o) => (
+            <div key={o.l}><p className="text-[clamp(18px,2vw,24px)] font-semibold num whitespace-nowrap">{f.eur(o.v)}</p><p className="text-xs text-muted">{o.l}</p></div>
+          ))}
+        </div>
+
+        <p className="mt-5 text-sm font-medium">{t.compareTitle}</p>
+        <div className="mt-2 grid gap-2">
+          {all.map((o) => (
+            <div key={o.k} className={cn('flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm', o.k === tar ? 'border-ink' : 'border-line')}>
+              <span className="flex items-center gap-2">{tariffName(t, o.k)}
+                {o.k === tar && <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-card">{t.current}</span>}
+                {o.k === best.k && <span className="whitespace-nowrap rounded-full bg-cons-soft px-2 py-0.5 text-xs font-medium text-cons">{t.cheapest}</span>}
+              </span>
+              <span className="num whitespace-nowrap"><b className="font-semibold">{f.eur(yr(o.v))}</b> <span className="text-muted">/ {t.perYear.replace(/^por |^per /, '')}</span></span>
             </div>
           ))}
         </div>
         <p className="mt-3 text-[15px]">
-          {t.saves(best === 'bi' ? t.dualShort : t.simpleShort, f.eur(diff), a.nDays, f.eur(diff / a.nDays * 365))}
+          {best.k === tar ? t.bestAlready : t.cheaperBy(tariffName(t, best.k), f.eur(yr(a.costs[tar] - best.v)))}
           {hasInj && t.injWorth(f.eur(a.revenue))}
         </p>
         <details className="mt-4 rounded-xl bg-soft p-4">
           <summary className="cursor-pointer text-sm font-medium">{t.adjust}</summary>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <PriceInput id="p-simples" label={t.pSimple} value={prices.simples} onChange={(v) => setPrices({ ...prices, simples: v })} />
-            <PriceInput id="p-fora" label={t.pPeak} value={prices.fora} onChange={(v) => setPrices({ ...prices, fora: v })} />
-            <PriceInput id="p-vazio" label={t.pOff} value={prices.vazio} onChange={(v) => setPrices({ ...prices, vazio: v })} />
-            {hasInj && <PriceInput id="p-venda" label={t.pSell} value={prices.venda} onChange={(v) => setPrices({ ...prices, venda: v })} />}
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <PriceInput id="p-simples" label={t.pSimple} value={prices.simples} onChange={(v) => set({ simples: v })} />
+            <PriceInput id="p-fora" label={t.pPeak} value={prices.fora} onChange={(v) => set({ fora: v })} />
+            <PriceInput id="p-vazio" label={t.pOff} value={prices.vazio} onChange={(v) => set({ vazio: v })} />
+            <PriceInput id="p-trip" label={t.pTriP} value={prices.triP} onChange={(v) => set({ triP: v })} />
+            <PriceInput id="p-tric" label={t.pTriC} value={prices.triC} onChange={(v) => set({ triC: v })} />
+            <PriceInput id="p-triv" label={t.pTriV} value={prices.triV} onChange={(v) => set({ triV: v })} />
+            {hasInj && <PriceInput id="p-venda" label={t.pSell} value={prices.venda} onChange={(v) => set({ venda: v })} />}
           </div>
           <p className="mt-3 text-xs text-muted">{t.priceNote}</p>
         </details>
@@ -570,7 +611,7 @@ function Insights({ a, hasInj }: { a: Analysis; hasInj: boolean }) {
   const avgDay = a.perDay || 1
   const wk = a.avgWeekday ? (a.avgWeekend / a.avgWeekday - 1) * 100 : 0
   const items = [
-    { icon: <Moon />, t: t.iPhantom, b: t.iPhantomB(f.nf(0).format(a.baseKW * 1000), f.kwh(a.phantomYearKWh, 0), f.eur(a.phantomYearKWh * DEFAULT_PRICES.simples)) },
+    { icon: <Moon />, t: t.iPhantom, b: t.iPhantomB(f.nf(0).format(a.baseKW * 1000), f.kwh(a.phantomYearKWh, 0), f.eur(a.phantomYearCost)) },
     { icon: <Zap />, t: t.iHour, b: t.iHourB(a.busiestHour, (a.busiestHour + 1) % 24) },
     { icon: <CalendarDays />, t: t.iWeekend, b: t.iWeekendB(f.nf(0).format(Math.abs(wk)), wk >= 0, f.nf(1).format(a.avgWeekend), f.nf(1).format(a.avgWeekday)) },
     a.top[0] && { icon: <TrendingUp />, t: t.iRecord, b: t.iRecordB(f.dLong(a.top[0].t), f.kwh(a.top[0].cons), f.nf(1).format(a.top[0].cons / avgDay)) },
